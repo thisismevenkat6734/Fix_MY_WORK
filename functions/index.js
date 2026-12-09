@@ -10,8 +10,8 @@ const db = getFirestore();
 const REGION = "asia-south1";
 const TERMINAL = new Set(["COMPLETED", "CANCELLED", "EXPIRED"]);
 const TRANSITIONS = {
-  ACCEPTED: ["WORKER_ON_THE_WAY", "ARRIVED", "IN_PROGRESS"],
-  WORKER_ON_THE_WAY: ["ARRIVED", "IN_PROGRESS"],
+  ACCEPTED: ["WORKER_ON_THE_WAY"],
+  WORKER_ON_THE_WAY: ["ARRIVED"],
   ARRIVED: ["IN_PROGRESS"],
   IN_PROGRESS: ["COMPLETED"]
 };
@@ -324,27 +324,34 @@ exports.onNewServiceRequest = onDocumentCreated({ document: "orders/{orderId}", 
   if (!snap) return;
   const order = snap.data();
   if (order.status !== "SEARCHING" || !order.serviceId || !(await isServiceEnabled(order.serviceId))) return;
-  const workers = await db.collection("workers")
+  const workerQuery = db.collection("workers")
     .where("status", "==", "APPROVED")
     .where("isActive", "==", true)
     .where("isAvailable", "==", true)
-    .where("serviceIds", "array-contains", order.serviceId)
-    .limit(450).get();
-  const batch = db.batch();
-  let count = 0;
-  for (const workerDoc of workers.docs) {
-    const worker = workerDoc.data();
-    if ((order.excludedWorkerIds || []).includes(workerDoc.id)) continue;
-    if (!isWithinServiceArea(order, worker)) continue;
-    const inboxRef = db.collection("workerInbox").doc(workerDoc.id).collection("orders").doc(snap.id);
-    batch.set(inboxRef, {
-      orderId: snap.id, serviceId: order.serviceId, service: order.service,
-      area: order.area || "", description: order.description || "",
-      createdAt: FieldValue.serverTimestamp(), searchVersion: Number(order.searchVersion || 1)
-    });
-    count++;
+    .where("serviceIds", "array-contains", order.serviceId);
+  let cursor = null, count = 0, batch = db.batch(), writes = 0;
+  while (true) {
+    let pageQuery = workerQuery.orderBy("__name__").limit(400);
+    if (cursor) pageQuery = pageQuery.startAfter(cursor);
+    const page = await pageQuery.get();
+    if (page.empty) break;
+    for (const workerDoc of page.docs) {
+      const worker = workerDoc.data();
+      if ((order.excludedWorkerIds || []).includes(workerDoc.id)) continue;
+      if (!isWithinServiceArea(order, worker)) continue;
+      const inboxRef = db.collection("workerInbox").doc(workerDoc.id).collection("orders").doc(snap.id);
+      batch.set(inboxRef, {
+        orderId: snap.id, serviceId: order.serviceId, service: order.service,
+        area: order.area || "", description: order.description || "",
+        createdAt: FieldValue.serverTimestamp(), searchVersion: Number(order.searchVersion || 1)
+      });
+      count++; writes++;
+      if (writes === 450) { await batch.commit(); batch = db.batch(); writes = 0; }
+    }
+    cursor = page.docs[page.docs.length - 1];
+    if (page.size < 400) break;
   }
-  if (count) await batch.commit();
+  if (writes) await batch.commit();
   await snap.ref.update({ notifiedWorkerCount: count, matchingUpdatedAt: FieldValue.serverTimestamp() });
 });
 
@@ -372,21 +379,29 @@ exports.onServiceRequestReturnedToSearch = onDocumentUpdated({ document: "orders
   if (!before || !after || before.status === "SEARCHING" || after.status !== "SEARCHING") return;
   if (!after.serviceId || !(await isServiceEnabled(after.serviceId))) return;
   await clearWorkerInbox(event.params.orderId);
-  const workers = await db.collection("workers")
+  const workerQuery = db.collection("workers")
     .where("status", "==", "APPROVED")
     .where("isActive", "==", true)
     .where("isAvailable", "==", true)
-    .where("serviceIds", "array-contains", after.serviceId).limit(450).get();
-  const batch = db.batch();
-  let count = 0;
-  for (const workerDoc of workers.docs) {
-    const worker = workerDoc.data();
-    if ((after.excludedWorkerIds || []).includes(workerDoc.id)) continue;
-    if (!isWithinServiceArea(after, worker)) continue;
-    const inboxRef = db.collection("workerInbox").doc(workerDoc.id).collection("orders").doc(event.params.orderId);
-    batch.set(inboxRef, { orderId: event.params.orderId, serviceId: after.serviceId, service: after.service, area: after.area || "", description: after.description || "", createdAt: FieldValue.serverTimestamp(), searchVersion: Number(after.searchVersion || 1) });
-    count++;
+    .where("serviceIds", "array-contains", after.serviceId);
+  let cursor = null, count = 0, batch = db.batch(), writes = 0;
+  while (true) {
+    let pageQuery = workerQuery.orderBy("__name__").limit(400);
+    if (cursor) pageQuery = pageQuery.startAfter(cursor);
+    const page = await pageQuery.get();
+    if (page.empty) break;
+    for (const workerDoc of page.docs) {
+      const worker = workerDoc.data();
+      if ((after.excludedWorkerIds || []).includes(workerDoc.id)) continue;
+      if (!isWithinServiceArea(after, worker)) continue;
+      const inboxRef = db.collection("workerInbox").doc(workerDoc.id).collection("orders").doc(event.params.orderId);
+      batch.set(inboxRef, { orderId: event.params.orderId, serviceId: after.serviceId, service: after.service, area: after.area || "", description: after.description || "", createdAt: FieldValue.serverTimestamp(), searchVersion: Number(after.searchVersion || 1) });
+      count++; writes++;
+      if (writes === 450) { await batch.commit(); batch = db.batch(); writes = 0; }
+    }
+    cursor = page.docs[page.docs.length - 1];
+    if (page.size < 400) break;
   }
-  if (count) await batch.commit();
+  if (writes) await batch.commit();
   await event.data.after.ref.update({ notifiedWorkerCount: count, matchingUpdatedAt: FieldValue.serverTimestamp() });
 });
