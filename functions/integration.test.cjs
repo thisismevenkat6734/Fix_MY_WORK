@@ -172,6 +172,22 @@ async function main() {
   await waitFor(async () => !(await secondInbox.get()).exists, "cancelled request removed from worker inbox");
   assert.equal((await db.collection("orders").doc(secondOrderId).get()).data().status, "CANCELLED");
 
+  const acceptedCancelOrderId = "e2e-accepted-cancel-" + suffix;
+  await db.collection("orders").doc(acceptedCancelOrderId).set(orderData(customer.uid));
+  const acceptedCancelInbox = db.collection("workerInbox").doc(worker.uid).collection("orders").doc(acceptedCancelOrderId);
+  await waitFor(async () => (await acceptedCancelInbox.get()).exists, "third request in worker inbox");
+  const acceptedForCancellation = await callFunction("acceptServiceRequest", { orderId: acceptedCancelOrderId }, worker.token);
+  assert.equal(acceptedForCancellation.accepted, true);
+  assert.equal((await db.collection("workers").doc(worker.uid).get()).data().isAvailable, false);
+  await callFunction("cancelServiceRequest", {
+    orderId: acceptedCancelOrderId,
+    reason: "Customer cancelled after acceptance"
+  }, customer.token);
+  await waitFor(async () => (await db.collection("workers").doc(worker.uid).get()).data().isAvailable === true,
+    "professional availability restored after accepted booking cancellation");
+  assert.equal((await db.collection("orders").doc(acceptedCancelOrderId).get()).data().status, "CANCELLED");
+  assert.equal((await acceptedCancelInbox.get()).exists, false);
+
   const secondWorkerEmail = `e2e-worker-race-${suffix}@example.test`;
   const secondWorker = await createSignedInUser(secondWorkerEmail);
   await db.collection("workers").doc(secondWorker.uid).set({
@@ -242,6 +258,7 @@ async function main() {
   console.log("PASS: worker job lifecycle reaches COMPLETED in order");
   console.log("PASS: customer review updates review and worker rating");
   console.log("PASS: customer cancellation removes the pending worker inbox item");
+  console.log("PASS: accepted booking cancellation restores eligible professional availability");
   console.log("PASS: concurrent acceptance allows exactly one professional to win");
   console.log("PASS: admin approval updates worker access");
   console.log("PASS: non-admin cannot change worker verification");
