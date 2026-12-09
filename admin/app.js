@@ -6,7 +6,7 @@ import {httpsCallable} from "https://www.gstatic.com/firebasejs/10.12.2/firebase
 const $=id=>document.getElementById(id),state={workers:[],orders:[],customers:[],tickets:[],disabledServices:[],cursors:{workers:null,orders:null,customers:null,tickets:null},hasMore:{workers:true,orders:true,customers:true,tickets:true}};
 function toast(m,t){const n=document.createElement("div");n.className="toast "+(t||"");n.textContent=m;$("toasts").append(n);setTimeout(()=>n.remove(),5000);}
 function busy(v){$("loading").classList.toggle("hidden",!v);}
-function error(e){return e.code==="permission-denied"?"Administrator permission is missing.":"Request failed. Please try again."; }
+function error(e){return e.code==="permission-denied"?"Administrator permission is missing.":String(e.code||"").startsWith("functions/")&&e.message?e.message:"Request failed. Please try again."; }
 const call=(n,d)=>httpsCallable(functions,n)(d);
 $("loginForm").onsubmit=async e=>{e.preventDefault();busy(true);try{await signInWithEmailAndPassword(auth,$("email").value.trim(),$("password").value);}catch(x){toast(error(x),"error");}finally{busy(false);}};
 $("logout").onclick=()=>signOut(auth);
