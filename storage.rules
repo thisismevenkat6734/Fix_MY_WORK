@@ -17,12 +17,15 @@ service firebase.storage {
         && order(orderId).customerId == customerId;
       allow read: if signedIn() && (request.auth.uid == customerId || admin()
         || order(orderId).workerId == request.auth.uid);
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if signedIn() && request.auth.uid == customerId
+        && order(orderId).customerId == customerId;
     }
     match /worker-photos/{workerId}/{fileName} {
       allow create: if signedIn() && request.auth.uid == workerId && validImage();
       allow read: if signedIn();
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if signedIn() && request.auth.uid == workerId;
     }
     match /completion-photos/{workerId}/{orderId}/{fileName} {
       allow create: if signedIn() && request.auth.uid == workerId && validImage()
