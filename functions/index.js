@@ -83,14 +83,14 @@ exports.acceptServiceRequest = onCall({ region: REGION, enforceAppCheck: ENFORCE
     ]);
     if (!orderSnap.exists) throw new HttpsError("not-found", "This service request no longer exists.");
     if (!workerSnap.exists) throw new HttpsError("failed-precondition", "Complete your professional profile first.");
-    if (!inboxSnap.exists) throw new HttpsError("permission-denied", "This request is not in your current professional inbox.");
     const order = orderSnap.data(), worker = workerSnap.data();
-    const disabledIds = settingsSnap.exists && Array.isArray(settingsSnap.data().disabledServiceIds)
-      ? settingsSnap.data().disabledServiceIds : [];
-    if (disabledIds.includes(order.serviceId)) throw new HttpsError("failed-precondition", "This service is temporarily unavailable.");
     if (order.status !== "SEARCHING" || order.workerId) {
       return { accepted: false, reason: "ALREADY_ASSIGNED", message: "Another professional has already accepted this request." };
     }
+    if (!inboxSnap.exists) throw new HttpsError("permission-denied", "This request is not in your current professional inbox.");
+    const disabledIds = settingsSnap.exists && Array.isArray(settingsSnap.data().disabledServiceIds)
+      ? settingsSnap.data().disabledServiceIds : [];
+    if (disabledIds.includes(order.serviceId)) throw new HttpsError("failed-precondition", "This service is temporarily unavailable.");
     if ((order.excludedWorkerIds || []).includes(workerId)) {
       throw new HttpsError("permission-denied", "You have already rejected or released this request.");
     }
