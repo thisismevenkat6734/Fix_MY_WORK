@@ -117,7 +117,7 @@ ADMIN_EMAIL=the-real-admin-account-email ADMIN_ACTION=revoke npm run set-admin
 ## Security and production operations
 
 - Never put service-account keys or private API secrets in frontend files.
-- Configure API restrictions and Firebase App Check for the actual production domains.
+- Configure API restrictions and Firebase App Check for the actual production domains. Add the real reCAPTCHA v3 site key to `shared/firebase.js` as `appCheckSiteKey`. Only after the site key is configured and legitimate traffic is validated, set `ENFORCE_APP_CHECK=true` in the Functions runtime environment and redeploy Functions. When using Firebase CLI, place `ENFORCE_APP_CHECK=true` in `functions/.env.fixmywork-d83ba` (do not add private secrets to this file). The current code deliberately leaves enforcement off until that project-specific setup is complete, to avoid locking out every user.
 - Callable functions currently require Firebase Authentication and enforce role/ownership checks. Configure App Check and enforce it on callable functions after validating legitimate web traffic.
 - Deploy the restrictive Firestore and Storage rules. Do not use permissive test rules with real users.
 - Test with separate customer, pending professional, approved professional and administrator accounts.
