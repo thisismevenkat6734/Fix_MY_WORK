@@ -208,8 +208,29 @@ exports.cancelServiceRequest = onCall({ region: REGION, enforceAppCheck: ENFORCE
     if (!["SEARCHING", "ACCEPTED"].includes(order.status)) {
       throw new HttpsError("failed-precondition", "This request can no longer be cancelled online. Contact support for help.");
     }
+
+    let workerSnap = null;
+    let otherActiveJobs = null;
+    if (order.workerId) {
+      const workerRef = db.collection("workers").doc(order.workerId);
+      workerSnap = await tx.get(workerRef);
+      otherActiveJobs = await tx.get(
+        db.collection("orders")
+          .where("workerId", "==", order.workerId)
+          .where("status", "in", ["ACCEPTED", "WORKER_ON_THE_WAY", "ARRIVED", "IN_PROGRESS"])
+          .limit(2)
+      );
+    }
+
     tx.update(orderRef, { status: "CANCELLED", cancelledAt: FieldValue.serverTimestamp(), cancellationReason: reason, updatedAt: FieldValue.serverTimestamp() });
-    if (order.workerId) tx.update(db.collection("workers").doc(order.workerId), { isAvailable: false, updatedAt: FieldValue.serverTimestamp() });
+    if (order.workerId && workerSnap?.exists) {
+      const hasAnotherActiveJob = otherActiveJobs.docs.some((job) => job.id !== orderId);
+      const worker = workerSnap.data();
+      tx.update(db.collection("workers").doc(order.workerId), {
+        isAvailable: worker.status === "APPROVED" && worker.isActive === true && !hasAnotherActiveJob,
+        updatedAt: FieldValue.serverTimestamp()
+      });
+    }
     return { success: true };
   });
   await clearWorkerInbox(orderId);
