@@ -26,3 +26,7 @@ jobs:
         run: npm install --no-save firebase@10.12.2 @firebase/rules-unit-testing@3.0.3
       - name: Test Firestore and Storage authorization in emulators
         run: firebase emulators:exec --only firestore,storage --project demo-fix-my-work "npm run test:rules"
+      - name: Install Cloud Functions dependencies
+        run: npm --prefix functions install --no-audit --no-fund
+      - name: Test customer-to-worker booking flow in Firebase emulators
+        run: firebase emulators:exec --only auth,functions,firestore,storage --project demo-fix-my-work "cd functions && npm run test:integration"
