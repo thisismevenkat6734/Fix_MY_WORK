@@ -39,13 +39,22 @@ function distanceKm(aLat, aLng, bLat, bLng) {
   return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
 }
 
+async function clearWorkerInbox(orderId) {
+  const pending = await db.collectionGroup("orders").where("orderId", "==", orderId).get();
+  for (let i = 0; i < pending.docs.length; i += 450) {
+    const batch = db.batch();
+    pending.docs.slice(i, i + 450).forEach((item) => batch.delete(item.ref));
+    await batch.commit();
+  }
+}
+
 exports.acceptServiceRequest = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
   const workerId = requireAuth(request);
   const orderId = validId(request.data?.orderId, "order ID");
   const orderRef = db.collection("orders").doc(orderId);
   const workerRef = db.collection("workers").doc(workerId);
 
-  return db.runTransaction(async (tx) => {
+  const result = await db.runTransaction(async (tx) => {
     const [orderSnap, workerSnap] = await Promise.all([tx.get(orderRef), tx.get(workerRef)]);
     if (!orderSnap.exists) throw new HttpsError("not-found", "This service request no longer exists.");
     if (!workerSnap.exists) throw new HttpsError("failed-precondition", "Complete your professional profile first.");
@@ -73,6 +82,9 @@ exports.acceptServiceRequest = onCall({ region: REGION, enforceAppCheck: false }
     tx.delete(db.collection("workerInbox").doc(workerId).collection("orders").doc(orderId));
     return { accepted: true, message: "Request accepted. Customer details are now available." };
   });
+  });
+  if (result.accepted) await clearWorkerInbox(orderId);
+  return result;
 });
 
 exports.rejectServiceRequest = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
@@ -126,7 +138,7 @@ exports.cancelServiceRequest = onCall({ region: REGION, enforceAppCheck: false }
   const orderId = validId(request.data?.orderId, "order ID");
   const reason = String(request.data?.reason || "Cancelled by customer").trim().slice(0, 300);
   const orderRef = db.collection("orders").doc(orderId);
-  return db.runTransaction(async (tx) => {
+  const result = await db.runTransaction(async (tx) => {
     const snap = await tx.get(orderRef);
     if (!snap.exists) throw new HttpsError("not-found", "Service request not found.");
     const order = snap.data();
@@ -138,6 +150,8 @@ exports.cancelServiceRequest = onCall({ region: REGION, enforceAppCheck: false }
     if (order.workerId) tx.update(db.collection("workers").doc(order.workerId), { isAvailable: false, updatedAt: FieldValue.serverTimestamp() });
     return { success: true };
   });
+  await clearWorkerInbox(orderId);
+  return result;
 });
 
 exports.cancelWorkerAssignment = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
@@ -263,7 +277,7 @@ exports.onNewServiceRequest = onDocumentCreated({ document: "orders/{orderId}", 
     .where("isActive", "==", true)
     .where("isAvailable", "==", true)
     .where("serviceIds", "array-contains", order.serviceId)
-    .get();
+    .limit(450).get();
   const batch = db.batch();
   let count = 0;
   for (const workerDoc of workers.docs) {
@@ -299,6 +313,7 @@ exports.expireStaleRequests = onSchedule({ schedule: "every 15 minutes", timeZon
     updatedAt: FieldValue.serverTimestamp()
   }));
   await batch.commit();
+  for (const item of stale.docs) await clearWorkerInbox(item.id);
 });
 
 
@@ -307,11 +322,12 @@ exports.onServiceRequestReturnedToSearch = onDocumentUpdated({ document: "orders
   const after = event.data?.after?.data();
   if (!before || !after || before.status === "SEARCHING" || after.status !== "SEARCHING") return;
   if (!after.serviceId) return;
+  await clearWorkerInbox(event.params.orderId);
   const workers = await db.collection("workers")
     .where("status", "==", "APPROVED")
     .where("isActive", "==", true)
     .where("isAvailable", "==", true)
-    .where("serviceIds", "array-contains", after.serviceId).get();
+    .where("serviceIds", "array-contains", after.serviceId).limit(450).get();
   const batch = db.batch();
   let count = 0;
   for (const workerDoc of workers.docs) {
