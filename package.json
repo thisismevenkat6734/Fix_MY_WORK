@@ -1,0 +1,8 @@
+{
+  "name": "fix-my-work-platform",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node --check customer/app.js && node --check worker/app.js && node --check admin/app.js && node --check shared/firebase.js && node --check shared/services.js && node --check functions/index.js && node --check functions/set-admin.js"
+  }
+}
