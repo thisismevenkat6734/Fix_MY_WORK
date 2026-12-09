@@ -35,7 +35,7 @@ service cloud.firestore {
       allow list: if isAdmin()
         || (signedIn() && resource.data.customerId == request.auth.uid)
         || (approvedWorker() && resource.data.status == "SEARCHING" && resource.data.serviceId in workerProfile().data.serviceIds)
-        || (approvedWorker() && resource.data.workerId == request.auth.uid);
+        || (signedIn() && resource.data.workerId == request.auth.uid);
       allow update: if signedIn() && resource.data.customerId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["photos","updatedAt"])
         && request.resource.data.status == resource.data.status
