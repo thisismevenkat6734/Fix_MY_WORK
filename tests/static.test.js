@@ -63,7 +63,11 @@ test("Firebase hosting rewrite destinations exist", () => {
 test("customer and worker PWA manifests reference existing icon assets and service workers", () => {
   for (const app of ["customer", "worker"]) {
     const manifest = JSON.parse(read(app + "/manifest.json"));
-    assert.ok(manifest.icons?.length, app + " manifest must declare at least one icon");
+    assert.ok(manifest.icons?.length, app + " manifest must declare icons");
+    for (const requiredSize of ["192x192", "512x512"]) {
+      assert.ok(manifest.icons.some(icon => icon.sizes === requiredSize),
+        app + " manifest must declare a " + requiredSize + " icon");
+    }
     for (const icon of manifest.icons) {
       assert.ok(existsSync(resolve(root, app, icon.src)), "Missing " + app + " PWA icon: " + icon.src);
     }
