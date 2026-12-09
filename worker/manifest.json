@@ -1,0 +1,24 @@
+{
+  "name": "FIX MY WORK — Professional Portal",
+  "short_name": "FMW Pro",
+  "description": "Manage service requests as a FIX MY WORK professional.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f2f5f7",
+  "theme_color": "#102c46",
+  "lang": "en-IN",
+  "categories": [
+    "business",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
