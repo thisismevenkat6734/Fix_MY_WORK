@@ -3,24 +3,36 @@ service firebase.storage {
   match /b/{bucket}/o {
     function signedIn() { return request.auth != null; }
     function validImage() {
-      return request.resource.size <= 8 * 1024 * 1024
+      return request.resource != null
+        && request.resource.size <= 8 * 1024 * 1024
         && request.resource.contentType.matches('image/(jpeg|png|webp)');
     }
     function admin() { return signedIn() && request.auth.token.admin == true; }
+    function order(orderId) {
+      return firestore.get(/databases/(default)/documents/orders/$(orderId)).data;
+    }
     match /order-photos/{customerId}/{orderId}/{fileName} {
-      allow write: if signedIn() && request.auth.uid == customerId && validImage();
+      allow create: if signedIn() && request.auth.uid == customerId
+        && validImage()
+        && order(orderId).customerId == customerId;
       allow read: if signedIn() && (request.auth.uid == customerId || admin()
-        || firestore.get(/databases/(default)/documents/orders/$(orderId)).data.workerId == request.auth.uid);
+        || order(orderId).workerId == request.auth.uid);
+      allow update, delete: if false;
     }
     match /worker-photos/{workerId}/{fileName} {
-      allow write: if signedIn() && request.auth.uid == workerId && validImage();
+      allow create: if signedIn() && request.auth.uid == workerId && validImage();
       allow read: if signedIn();
+      allow update, delete: if false;
     }
     match /completion-photos/{workerId}/{orderId}/{fileName} {
-      allow write: if signedIn() && request.auth.uid == workerId && validImage()
-        && firestore.get(/databases/(default)/documents/orders/$(orderId)).data.workerId == request.auth.uid;
+      allow create: if signedIn() && request.auth.uid == workerId && validImage()
+        && order(orderId).workerId == workerId
+        && order(orderId).status == "IN_PROGRESS"
+        && firestore.get(/databases/(default)/documents/workers/$(workerId)).data.status == "APPROVED"
+        && firestore.get(/databases/(default)/documents/workers/$(workerId)).data.isActive == true;
       allow read: if signedIn() && (request.auth.uid == workerId || admin()
-        || firestore.get(/databases/(default)/documents/orders/$(orderId)).data.customerId == request.auth.uid);
+        || order(orderId).customerId == request.auth.uid);
+      allow update, delete: if false;
     }
     match /{allPaths=**} { allow read, write: if false; }
   }
