@@ -239,8 +239,23 @@ exports.setWorkerVerification = onCall({ region: REGION, enforceAppCheck: ENFORC
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new HttpsError("not-found", "Professional profile not found.");
+    if (status !== "APPROVED") {
+      const activeJobs = await tx.get(db.collection("orders").where("workerId", "==", workerId)
+        .where("status", "in", ["ACCEPTED", "WORKER_ON_THE_WAY", "ARRIVED", "IN_PROGRESS"]).limit(1));
+      if (!activeJobs.empty) {
+        throw new HttpsError("failed-precondition", "Resolve the professional's active job before rejecting or suspending this account.");
+      }
+    }
     tx.update(ref, { status, isActive: status === "APPROVED", isAvailable: false, approvedAt: status === "APPROVED" ? FieldValue.serverTimestamp() : null, updatedAt: FieldValue.serverTimestamp() });
   });
+  if (status !== "APPROVED") {
+    const inbox = await db.collection("workerInbox").doc(workerId).collection("orders").get();
+    for (let i = 0; i < inbox.docs.length; i += 450) {
+      const batch = db.batch();
+      inbox.docs.slice(i, i + 450).forEach(item => batch.delete(item.ref));
+      await batch.commit();
+    }
+  }
   return { success: true, status };
 });
 
