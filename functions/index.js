@@ -172,6 +172,27 @@ exports.setWorkerAvailability = onCall({ region: REGION, enforceAppCheck: false 
     }
     tx.update(ref, { isAvailable: available, updatedAt: FieldValue.serverTimestamp() });
   });
+  if (available) {
+    const profileSnap = await ref.get();
+    const worker = profileSnap.data();
+    const serviceIds = (worker.serviceIds || []).slice(0, 10);
+    const batch = db.batch();
+    let writes = 0;
+    for (const serviceId of serviceIds) {
+      const pending = await db.collection("orders").where("status", "==", "SEARCHING").where("serviceId", "==", serviceId).limit(40).get();
+      for (const orderDoc of pending.docs) {
+        const order = orderDoc.data();
+        const hasA = Number.isFinite(order.latitude) && Number.isFinite(order.longitude);
+        const hasB = Number.isFinite(worker.latitude) && Number.isFinite(worker.longitude);
+        const radius = Math.min(Math.max(Number(worker.serviceRadiusKm || 25), 1), 100);
+        if (hasA && hasB && distanceKm(order.latitude, order.longitude, worker.latitude, worker.longitude) > radius) continue;
+        const inboxRef = db.collection("workerInbox").doc(uid).collection("orders").doc(orderDoc.id);
+        batch.set(inboxRef, { orderId: orderDoc.id, serviceId, service: order.service, area: order.area || order.address || "", description: order.description || "", createdAt: FieldValue.serverTimestamp(), searchVersion: Number(order.searchVersion || 1) });
+        writes++;
+      }
+    }
+    if (writes) await batch.commit();
+  }
   return { success: true, available };
 });
 
