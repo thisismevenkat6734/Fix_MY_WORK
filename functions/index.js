@@ -1,5 +1,5 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
-const { onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { onDocumentCreated, onDocumentUpdated } = require("firebase-functions/v2/firestore");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 const { getStorage } = require("firebase-admin/storage");
@@ -184,6 +184,14 @@ exports.setWorkerAvailability = onCall({ region: REGION, enforceAppCheck: false 
     }
     tx.update(ref, { isAvailable: available, updatedAt: FieldValue.serverTimestamp() });
   });
+  if (!available) {
+    const inbox = await db.collection("workerInbox").doc(uid).collection("orders").get();
+    if (!inbox.empty) {
+      const cleanup = db.batch();
+      inbox.docs.forEach((item) => cleanup.delete(item.ref));
+      await cleanup.commit();
+    }
+  }
   if (available) {
     const profileSnap = await ref.get();
     const worker = profileSnap.data();
@@ -274,4 +282,31 @@ exports.expireStaleRequests = onSchedule({ schedule: "every 15 minutes", timeZon
     updatedAt: FieldValue.serverTimestamp()
   }));
   await batch.commit();
+});
+
+
+exports.onServiceRequestReturnedToSearch = onDocumentUpdated({ document: "orders/{orderId}", region: REGION }, async (event) => {
+  const before = event.data?.before?.data();
+  const after = event.data?.after?.data();
+  if (!before || !after || before.status === "SEARCHING" || after.status !== "SEARCHING") return;
+  if (!after.serviceId) return;
+  const workers = await db.collection("workers")
+    .where("status", "==", "APPROVED")
+    .where("isActive", "==", true)
+    .where("isAvailable", "==", true)
+    .where("serviceIds", "array-contains", after.serviceId).get();
+  const batch = db.batch();
+  let count = 0;
+  for (const workerDoc of workers.docs) {
+    const worker = workerDoc.data();
+    const hasA = Number.isFinite(after.latitude) && Number.isFinite(after.longitude);
+    const hasB = Number.isFinite(worker.latitude) && Number.isFinite(worker.longitude);
+    const radius = Math.min(Math.max(Number(worker.serviceRadiusKm || 25), 1), 100);
+    if (hasA && hasB && distanceKm(after.latitude, after.longitude, worker.latitude, worker.longitude) > radius) continue;
+    const inboxRef = db.collection("workerInbox").doc(workerDoc.id).collection("orders").doc(event.params.orderId);
+    batch.set(inboxRef, { orderId: event.params.orderId, serviceId: after.serviceId, service: after.service, area: after.area || after.address || "", description: after.description || "", createdAt: FieldValue.serverTimestamp(), searchVersion: Number(after.searchVersion || 1) });
+    count++;
+  }
+  if (count) await batch.commit();
+  await event.data.after.ref.update({ notifiedWorkerCount: count, matchingUpdatedAt: FieldValue.serverTimestamp() });
 });
