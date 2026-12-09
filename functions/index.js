@@ -152,8 +152,9 @@ exports.updateServiceStatus = onCall({ region: REGION, enforceAppCheck: ENFORCE_
   if (!Object.prototype.hasOwnProperty.call(TRANSITIONS, nextStatus) && nextStatus !== "COMPLETED") {
     throw new HttpsError("invalid-argument", "Unsupported service status.");
   }
-  if (completionPhotoPath && (typeof completionPhotoPath !== "string" ||
-      !completionPhotoPath.startsWith("completion-photos/" + workerId + "/" + orderId + "/"))) {
+  if (completionPhotoPath && (nextStatus !== "COMPLETED" ||
+      typeof completionPhotoPath !== "string" ||
+      !new RegExp("^completion-photos/" + workerId + "/" + orderId + "/[A-Za-z0-9._-]{1,180}$").test(completionPhotoPath))) {
     throw new HttpsError("invalid-argument", "Invalid completion photo reference.");
   }
   if (completionPhotoPath) {
@@ -162,7 +163,7 @@ exports.updateServiceStatus = onCall({ region: REGION, enforceAppCheck: ENFORCE_
   }
   const orderRef = db.collection("orders").doc(orderId);
   const workerRef = db.collection("workers").doc(workerId);
-  return db.runTransaction(async (tx) => {
+  const result = await db.runTransaction(async (tx) => {
     const [snap, workerSnap] = await Promise.all([tx.get(orderRef), tx.get(workerRef)]);
     if (!snap.exists) throw new HttpsError("not-found", "Service request not found.");
     if (!workerSnap.exists || workerSnap.data().status !== "APPROVED" || workerSnap.data().isActive !== true) {
@@ -183,6 +184,15 @@ exports.updateServiceStatus = onCall({ region: REGION, enforceAppCheck: ENFORCE_
     }
     return { success: true, status: nextStatus };
   });
+  if (nextStatus === "COMPLETED") {
+    const inbox = await db.collection("workerInbox").doc(workerId).collection("orders").get();
+    for (let i = 0; i < inbox.docs.length; i += 450) {
+      const batch = db.batch();
+      inbox.docs.slice(i, i + 450).forEach(item => batch.delete(item.ref));
+      await batch.commit();
+    }
+  }
+  return result;
 });
 
 exports.cancelServiceRequest = onCall({ region: REGION, enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
@@ -277,9 +287,9 @@ exports.setWorkerAvailability = onCall({ region: REGION, enforceAppCheck: ENFORC
   });
   if (!available) {
     const inbox = await db.collection("workerInbox").doc(uid).collection("orders").get();
-    if (!inbox.empty) {
+    for (let i = 0; i < inbox.docs.length; i += 450) {
       const cleanup = db.batch();
-      inbox.docs.forEach((item) => cleanup.delete(item.ref));
+      inbox.docs.slice(i, i + 450).forEach(item => cleanup.delete(item.ref));
       await cleanup.commit();
     }
   }
