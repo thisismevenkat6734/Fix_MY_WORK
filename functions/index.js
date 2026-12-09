@@ -106,7 +106,7 @@ exports.acceptServiceRequest = onCall({ region: REGION, enforceAppCheck: ENFORCE
     const activeJobs = await tx.get(db.collection("orders").where("workerId", "==", workerId).where("status", "in", ["ACCEPTED", "WORKER_ON_THE_WAY", "ARRIVED", "IN_PROGRESS"]).limit(1));
     if (!activeJobs.empty) throw new HttpsError("failed-precondition", "Complete or release your current job before accepting another request.");
     tx.update(orderRef, {
-      workerId, workerName: worker.name || "Verified professional",
+      workerId, workerName: worker.name || "Approved professional",
       workerPhone: worker.phone || "", workerPhoto: worker.photoURL || "",
       workerRating: Number(worker.ratingAverage || 0),
       status: "ACCEPTED", acceptedAt: FieldValue.serverTimestamp(),
@@ -163,8 +163,11 @@ exports.updateServiceStatus = onCall({ region: REGION, enforceAppCheck: ENFORCE_
   const orderRef = db.collection("orders").doc(orderId);
   const workerRef = db.collection("workers").doc(workerId);
   return db.runTransaction(async (tx) => {
-    const snap = await tx.get(orderRef);
+    const [snap, workerSnap] = await Promise.all([tx.get(orderRef), tx.get(workerRef)]);
     if (!snap.exists) throw new HttpsError("not-found", "Service request not found.");
+    if (!workerSnap.exists || workerSnap.data().status !== "APPROVED" || workerSnap.data().isActive !== true) {
+      throw new HttpsError("permission-denied", "Only active, approved professionals can update an assigned request.");
+    }
     const order = snap.data();
     if (order.workerId !== workerId) throw new HttpsError("permission-denied", "This request is not assigned to you.");
     if (!(TRANSITIONS[order.status] || []).includes(nextStatus)) {
@@ -236,7 +239,7 @@ exports.setWorkerVerification = onCall({ region: REGION, enforceAppCheck: ENFORC
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new HttpsError("not-found", "Professional profile not found.");
-    tx.update(ref, { status, isActive: status === "APPROVED", isAvailable: false, verifiedAt: status === "APPROVED" ? FieldValue.serverTimestamp() : null, updatedAt: FieldValue.serverTimestamp() });
+    tx.update(ref, { status, isActive: status === "APPROVED", isAvailable: false, approvedAt: status === "APPROVED" ? FieldValue.serverTimestamp() : null, updatedAt: FieldValue.serverTimestamp() });
   });
   return { success: true, status };
 });
@@ -273,19 +276,24 @@ exports.setWorkerAvailability = onCall({ region: REGION, enforceAppCheck: ENFORC
     let writes = 0;
     for (const serviceId of serviceIds) {
       if (!(await isServiceEnabled(serviceId))) continue;
-      const pending = await db.collection("orders").where("status", "==", "SEARCHING").where("serviceId", "==", serviceId).limit(450).get();
-      for (const orderDoc of pending.docs) {
-        const order = orderDoc.data();
-        if ((order.excludedWorkerIds || []).includes(uid)) continue;
-        if (!isWithinServiceArea(order, worker)) continue;
-        const inboxRef = db.collection("workerInbox").doc(uid).collection("orders").doc(orderDoc.id);
-        batch.set(inboxRef, { orderId: orderDoc.id, serviceId, service: order.service, area: order.area || "", description: order.description || "", createdAt: FieldValue.serverTimestamp(), searchVersion: Number(order.searchVersion || 1) });
-        writes++;
-        if (writes === 450) {
-          await batch.commit();
-          batch = db.batch();
-          writes = 0;
+      const pendingQuery = db.collection("orders").where("status", "==", "SEARCHING").where("serviceId", "==", serviceId);
+      let cursor = null;
+      while (true) {
+        let pageQuery = pendingQuery.limit(400);
+        if (cursor) pageQuery = pageQuery.startAfter(cursor);
+        const page = await pageQuery.get();
+        if (page.empty) break;
+        for (const orderDoc of page.docs) {
+          const order = orderDoc.data();
+          if ((order.excludedWorkerIds || []).includes(uid)) continue;
+          if (!isWithinServiceArea(order, worker)) continue;
+          const inboxRef = db.collection("workerInbox").doc(uid).collection("orders").doc(orderDoc.id);
+          batch.set(inboxRef, { orderId: orderDoc.id, serviceId, service: order.service, area: order.area || "", description: order.description || "", createdAt: FieldValue.serverTimestamp(), searchVersion: Number(order.searchVersion || 1) });
+          writes++;
+          if (writes === 450) { await batch.commit(); batch = db.batch(); writes = 0; }
         }
+        cursor = page.docs[page.docs.length - 1];
+        if (page.size < 400) break;
       }
     }
     if (writes) await batch.commit();
