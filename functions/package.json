@@ -8,7 +8,7 @@
   },
   "scripts": {
     "serve": "firebase emulators:start --only functions,firestore",
-    "deploy": "firebase deploy --only functions,firestore:rules,firestore:indexes,hosting",
+    "deploy": "firebase deploy --only functions,firestore:rules,firestore:indexes,storage,hosting",
     "logs": "firebase functions:log",
     "set-admin": "node set-admin.js"
   },
