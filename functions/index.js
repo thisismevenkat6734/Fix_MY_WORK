@@ -169,7 +169,7 @@ exports.cancelWorkerAssignment = onCall({ region: REGION, enforceAppCheck: false
     tx.update(orderRef, {
       workerId: null, workerName: null, workerPhone: null, workerPhoto: null, workerRating: null,
       status: "SEARCHING", searchVersion: Number(order.searchVersion || 1) + 1,
-      workerCancellationReason: reason, updatedAt: FieldValue.serverTimestamp(),
+      workerCancellationReason: reason, excludedWorkerIds: FieldValue.arrayUnion(workerId), updatedAt: FieldValue.serverTimestamp(),
       assignmentHistory: FieldValue.arrayUnion({ workerId, action: "RELEASED", reason, at: FieldValue.serverTimestamp() })
     });
     tx.update(workerRef, { isAvailable: true, updatedAt: FieldValue.serverTimestamp() });
@@ -225,6 +225,7 @@ exports.setWorkerAvailability = onCall({ region: REGION, enforceAppCheck: false 
       const pending = await db.collection("orders").where("status", "==", "SEARCHING").where("serviceId", "==", serviceId).limit(40).get();
       for (const orderDoc of pending.docs) {
         const order = orderDoc.data();
+        if ((order.excludedWorkerIds || []).includes(uid)) continue;
         const hasA = Number.isFinite(order.latitude) && Number.isFinite(order.longitude);
         const hasB = Number.isFinite(worker.latitude) && Number.isFinite(worker.longitude);
         const radius = Math.min(Math.max(Number(worker.serviceRadiusKm || 25), 1), 100);
@@ -281,6 +282,7 @@ exports.onNewServiceRequest = onDocumentCreated({ document: "orders/{orderId}", 
   let count = 0;
   for (const workerDoc of workers.docs) {
     const worker = workerDoc.data();
+    if ((order.excludedWorkerIds || []).includes(workerDoc.id)) continue;
     const hasCustomerLocation = Number.isFinite(order.latitude) && Number.isFinite(order.longitude);
     const hasWorkerLocation = Number.isFinite(worker.latitude) && Number.isFinite(worker.longitude);
     const radius = Math.min(Math.max(Number(worker.serviceRadiusKm || 25), 1), 100);
@@ -331,6 +333,7 @@ exports.onServiceRequestReturnedToSearch = onDocumentUpdated({ document: "orders
   let count = 0;
   for (const workerDoc of workers.docs) {
     const worker = workerDoc.data();
+    if ((after.excludedWorkerIds || []).includes(workerDoc.id)) continue;
     const hasA = Number.isFinite(after.latitude) && Number.isFinite(after.longitude);
     const hasB = Number.isFinite(worker.latitude) && Number.isFinite(worker.longitude);
     const radius = Math.min(Math.max(Number(worker.serviceRadiusKm || 25), 1), 100);
