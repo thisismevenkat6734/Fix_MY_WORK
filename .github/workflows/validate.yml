@@ -15,3 +15,7 @@ jobs:
       - run: npm run check
       - name: Validate Firebase configuration JSON
         run: node -e "const fs=require('fs'); for (const f of ['firebase.json','firestore.indexes.json','package.json','functions/package.json','customer/manifest.json']) JSON.parse(fs.readFileSync(f,'utf8'));"
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools
+      - name: Compile Firestore rules in emulator
+        run: firebase emulators:exec --only firestore --project fixmywork-d83ba "echo Firestore emulator started and rules compiled"
