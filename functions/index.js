@@ -82,7 +82,6 @@ exports.acceptServiceRequest = onCall({ region: REGION, enforceAppCheck: false }
     tx.delete(db.collection("workerInbox").doc(workerId).collection("orders").doc(orderId));
     return { accepted: true, message: "Request accepted. Customer details are now available." };
   });
-  });
   if (result.accepted) await clearWorkerInbox(orderId);
   return result;
 });
