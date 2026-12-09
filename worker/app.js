@@ -8,7 +8,7 @@ const $=id=>document.getElementById(id);
 const state={user:null,profile:null,stopInbox:null,stopActive:null,lat:null,lng:null,inbox:[],active:[],disabledServices:[]};
 function toast(m,t){const n=document.createElement("div");n.className="toast toast-"+(t||"");n.textContent=m;$("toasts").append(n);setTimeout(()=>n.remove(),5000);}
 function busy(v){$("loading").classList.toggle("hidden",!v);}
-function err(e){return e.code==="permission-denied"?"Your account does not have permission for this action.":e.code==="auth/invalid-credential"?"Email or password is incorrect.":"Something went wrong. Please try again."; }
+function err(e){return e.code==="permission-denied"?"Your account does not have permission for this action.":e.code==="auth/invalid-credential"?"Email or password is incorrect.":String(e.code||"").startsWith("functions/")&&e.message?e.message:"Something went wrong. Please try again."; }
 const call=(n,d)=>httpsCallable(functions,n)(d);
 function fillServices(select,selected=[]){select.innerHTML="";SERVICES.filter(s=>!state.disabledServices.includes(slug(s))).forEach(s=>{const o=document.createElement("option");o.value=slug(s);o.textContent=s;o.selected=selected.includes(o.value);select.append(o);});}
 function values(select){return Array.from(select.selectedOptions).map(o=>o.value);}
