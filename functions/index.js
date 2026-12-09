@@ -357,7 +357,16 @@ exports.onNewServiceRequest = onDocumentCreated({ document: "orders/{orderId}", 
   const snap = event.data;
   if (!snap) return;
   const order = snap.data();
-  if (order.status !== "SEARCHING" || !order.serviceId || !(await isServiceEnabled(order.serviceId))) return;
+  if (order.status !== "SEARCHING" || !order.serviceId) return;
+  if (!(await isServiceEnabled(order.serviceId))) {
+    await snap.ref.update({
+      status: "CANCELLED",
+      cancellationReason: "This service is temporarily unavailable.",
+      cancelledAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    return;
+  }
   const workerQuery = db.collection("workers")
     .where("status", "==", "APPROVED")
     .where("isActive", "==", true)
@@ -411,7 +420,16 @@ exports.onServiceRequestReturnedToSearch = onDocumentUpdated({ document: "orders
   const before = event.data?.before?.data();
   const after = event.data?.after?.data();
   if (!before || !after || before.status === "SEARCHING" || after.status !== "SEARCHING") return;
-  if (!after.serviceId || !(await isServiceEnabled(after.serviceId))) return;
+  if (!after.serviceId) return;
+  if (!(await isServiceEnabled(after.serviceId))) {
+    await event.data.after.ref.update({
+      status: "CANCELLED",
+      cancellationReason: "This service is temporarily unavailable.",
+      cancelledAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    return;
+  }
   await clearWorkerInbox(event.params.orderId);
   const workerQuery = db.collection("workers")
     .where("status", "==", "APPROVED")
