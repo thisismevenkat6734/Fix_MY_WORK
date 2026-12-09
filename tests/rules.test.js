@@ -135,6 +135,15 @@ test("customer can upload an image only under their own existing order", async (
   await assertSucceeds(uploadBytes(ref(customerStorage, ownPath), bytes, { contentType: "image/png" }));
   await assertFails(uploadBytes(ref(otherStorage, ownPath), bytes, { contentType: "image/png" }));
   await assertFails(uploadBytes(ref(customerStorage, "order-photos/customer-a/missing-order/photo.png"), bytes, { contentType: "image/png" }));
+
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc("orders/" + orderRef.id).update({ status: "CANCELLED" });
+  });
+  await assertFails(uploadBytes(
+    ref(customerStorage, "order-photos/customer-a/" + orderRef.id + "/after-cancel.png"),
+    bytes,
+    { contentType: "image/png" }
+  ));
 });
 
 test("completion photos require the assigned approved professional and an IN_PROGRESS job", async () => {
