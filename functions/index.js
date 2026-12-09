@@ -1,7 +1,7 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { onDocumentCreated, onDocumentUpdated } = require("firebase-functions/v2/firestore");
 const { initializeApp } = require("firebase-admin/app");
-const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { getStorage } = require("firebase-admin/storage");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 
@@ -111,7 +111,7 @@ exports.acceptServiceRequest = onCall({ region: REGION, enforceAppCheck: ENFORCE
       workerRating: Number(worker.ratingAverage || 0),
       status: "ACCEPTED", acceptedAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
-      assignmentHistory: FieldValue.arrayUnion({ workerId, action: "ACCEPTED", at: FieldValue.serverTimestamp() })
+      assignmentHistory: FieldValue.arrayUnion({ workerId, action: "ACCEPTED", at: Timestamp.now() })
     });
     tx.update(workerRef, { isAvailable: false, updatedAt: FieldValue.serverTimestamp() });
     tx.delete(db.collection("workerInbox").doc(workerId).collection("orders").doc(orderId));
@@ -233,7 +233,7 @@ exports.cancelWorkerAssignment = onCall({ region: REGION, enforceAppCheck: ENFOR
       workerId: null, workerName: null, workerPhone: null, workerPhoto: null, workerRating: null,
       status: "SEARCHING", searchVersion: Number(order.searchVersion || 1) + 1,
       workerCancellationReason: reason, excludedWorkerIds: FieldValue.arrayUnion(workerId), updatedAt: FieldValue.serverTimestamp(),
-      assignmentHistory: FieldValue.arrayUnion({ workerId, action: "RELEASED", reason, at: FieldValue.serverTimestamp() })
+      assignmentHistory: FieldValue.arrayUnion({ workerId, action: "RELEASED", reason, at: Timestamp.now() })
     });
     tx.update(workerRef, { isAvailable: true, updatedAt: FieldValue.serverTimestamp() });
     return { success: true, message: "Assignment released. The customer can be matched with another professional." };
