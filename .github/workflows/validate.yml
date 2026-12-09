@@ -1,4 +1,7 @@
 name: Validate application source
+concurrency:
+  group: validate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 on:
   push:
     branches: [main, production-build, production-hardening]
