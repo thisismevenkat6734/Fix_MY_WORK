@@ -3,104 +3,53 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function isAdmin() { return signedIn() && request.auth.token.admin == true; }
-    function isCustomer(uid) { return signedIn() && request.auth.uid == uid; }
-    function workerDoc() { return get(/databases/$(database)/documents/workers/$(request.auth.uid)); }
-    function isApprovedWorker() {
-      return signedIn() && workerDoc().exists()
-        && workerDoc().data.status == "APPROVED"
-        && workerDoc().data.isActive == true;
-    }
-    function ownsOrder() {
-      return signedIn() && resource.data.customerId == request.auth.uid;
-    }
-    function assignedWorker() {
-      return signedIn() && resource.data.workerId == request.auth.uid;
-    }
+    function self(uid) { return signedIn() && request.auth.uid == uid; }
+    function workerProfile() { return get(/databases/$(database)/documents/workers/$(request.auth.uid)); }
+    function approvedWorker() { return signedIn() && workerProfile().exists() && workerProfile().data.status == "APPROVED" && workerProfile().data.isActive == true; }
 
     match /customers/{uid} {
-      allow create: if isCustomer(uid)
-        && request.resource.data.uid == uid
-        && request.resource.data.role == "customer";
-      allow read: if isCustomer(uid) || isAdmin();
-      allow update: if isCustomer(uid)
-        && request.resource.data.uid == resource.data.uid
+      allow create: if self(uid) && request.resource.data.uid == uid && request.resource.data.role == "customer";
+      allow read: if self(uid) || isAdmin();
+      allow update: if self(uid) && request.resource.data.uid == resource.data.uid
         && request.resource.data.role == "customer"
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(["name", "phone", "address", "photoURL", "updatedAt"]);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name","phone","address","photoURL","updatedAt"]);
       allow delete: if false;
     }
-
     match /workers/{uid} {
-      allow create: if isCustomer(uid)
-        && request.resource.data.uid == uid
-        && request.resource.data.status == "PENDING"
-        && request.resource.data.isActive == false
-        && request.resource.data.role == "worker";
-      allow read: if isCustomer(uid) || isAdmin();
-      allow update: if isCustomer(uid)
-        && resource.data.uid == uid
-        && resource.data.status != "SUSPENDED"
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(["name", "phone", "photoURL", "serviceIds", "serviceAreas",
-                    "latitude", "longitude", "isAvailable", "updatedAt", "vehicle"]);
+      allow create: if self(uid) && request.resource.data.uid == uid && request.resource.data.role == "worker"
+        && request.resource.data.status == "PENDING" && request.resource.data.isActive == false && request.resource.data.isAvailable == false;
+      allow read: if self(uid) || isAdmin();
+      allow update: if self(uid) && resource.data.uid == uid && resource.data.status != "SUSPENDED"
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.isActive == resource.data.isActive
+        && request.resource.data.isAvailable == resource.data.isAvailable
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name","phone","photoURL","serviceIds","serviceAreas","serviceRadiusKm","latitude","longitude","vehicle","updatedAt"]);
       allow delete: if false;
     }
-
     match /orders/{orderId} {
-      allow create: if signedIn()
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.status == "SEARCHING"
-        && request.resource.data.workerId == null
-        && request.resource.data.keys().hasAll([
-          "customerId", "customerName", "customerPhone", "serviceId",
-          "service", "description", "address", "status", "createdAt"
-        ]);
-      allow get: if isAdmin() || ownsOrder() || assignedWorker();
+      allow create: if signedIn() && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.status == "SEARCHING" && request.resource.data.workerId == null
+        && request.resource.data.keys().hasAll(["customerId","customerName","customerPhone","serviceId","service","description","address","status","createdAt"]);
+      allow get: if isAdmin() || (signedIn() && resource.data.customerId == request.auth.uid)
+        || (signedIn() && resource.data.workerId == request.auth.uid);
       allow list: if isAdmin()
         || (signedIn() && resource.data.customerId == request.auth.uid)
-        || (isApprovedWorker() && resource.data.status == "SEARCHING"
-            && resource.data.serviceId in workerDoc().data.serviceIds)
-        || (isApprovedWorker() && resource.data.workerId == request.auth.uid);
+        || (approvedWorker() && resource.data.status == "SEARCHING" && resource.data.serviceId in workerProfile().data.serviceIds)
+        || (approvedWorker() && resource.data.workerId == request.auth.uid);
       allow update, delete: if false;
     }
-
-    match /workerInbox/{workerId}/orders/{orderId} {
-      allow read: if isCustomer(workerId) || isAdmin();
-      allow write: if false;
+    match /workerInbox/{uid}/orders/{orderId} { allow read: if self(uid) || isAdmin(); allow write: if false; }
+    match /reviews/{id} {
+      allow create, update, delete: if false;
+      allow read: if isAdmin() || (signedIn() && (resource.data.customerId == request.auth.uid || resource.data.workerId == request.auth.uid));
     }
-
-    match /reviews/{reviewId} {
-      allow create: if signedIn()
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.rating is int
-        && request.resource.data.rating >= 1
-        && request.resource.data.rating <= 5;
-      allow read: if isAdmin()
-        || (signedIn() && resource.data.customerId == request.auth.uid)
-        || (signedIn() && resource.data.workerId == request.auth.uid);
-      allow update, delete: if false;
-    }
-
-    match /supportTickets/{ticketId} {
-      allow create: if signedIn()
-        && request.resource.data.userId == request.auth.uid;
-      allow read: if isAdmin()
-        || (signedIn() && resource.data.userId == request.auth.uid);
+    match /supportTickets/{id} {
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
       allow update, delete: if isAdmin();
     }
-
-    match /notifications/{notificationId} {
-      allow read: if signedIn() && resource.data.userId == request.auth.uid;
-      allow write: if false;
-    }
-
-    match /settings/{document=**} {
-      allow read: if true;
-      allow write: if isAdmin();
-    }
-
-    match /{document=**} {
-      allow read, write: if false;
-    }
+    match /notifications/{id} { allow read: if signedIn() && resource.data.userId == request.auth.uid; allow write: if false; }
+    match /settings/{path=**} { allow read: if true; allow write: if isAdmin(); }
+    match /{document=**} { allow read, write: if false; }
   }
 }
