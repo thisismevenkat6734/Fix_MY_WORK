@@ -1,0 +1,206 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { initializeApp, getApps } = require("firebase-admin/app");
+const { getAuth } = require("firebase-admin/auth");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+
+const PROJECT = process.env.GCLOUD_PROJECT || "demo-fix-my-work";
+const AUTH_URL = "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1";
+const FUNCTIONS_URL = `http://127.0.0.1:5001/${PROJECT}/asia-south1`;
+const PASSWORD = "Test-only-Password-123!";
+const app = getApps()[0] || initializeApp({ projectId: PROJECT });
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+async function jsonRequest(url, body, token) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: "Bearer " + token } : {})
+    },
+    body: JSON.stringify(body)
+  });
+  const payload = await response.json();
+  if (!response.ok) {
+    const message = payload.error?.message || payload.error?.status || response.statusText;
+    throw new Error(`${response.status} ${message}`);
+  }
+  return payload;
+}
+
+async function createSignedInUser(email) {
+  const created = await jsonRequest(
+    `${AUTH_URL}/accounts:signUp?key=fake-api-key`,
+    { email, password: PASSWORD, returnSecureToken: true }
+  );
+  return { uid: created.localId, token: created.idToken };
+}
+
+async function refreshToken(email) {
+  const signedIn = await jsonRequest(
+    `${AUTH_URL}/accounts:signInWithPassword?key=fake-api-key`,
+    { email, password: PASSWORD, returnSecureToken: true }
+  );
+  return signedIn.idToken;
+}
+
+async function callFunction(name, data, token) {
+  const payload = await jsonRequest(`${FUNCTIONS_URL}/${name}`, { data }, token);
+  return payload.result ?? payload.data;
+}
+
+async function waitFor(check, label, timeoutMs = 25000) {
+  const end = Date.now() + timeoutMs;
+  let lastError;
+  while (Date.now() < end) {
+    try {
+      const value = await check();
+      if (value) return value;
+    } catch (error) {
+      lastError = error;
+    }
+    await new Promise(resolve => setTimeout(resolve, 300));
+  }
+  throw new Error(`Timed out waiting for ${label}${lastError ? ": " + lastError.message : ""}`);
+}
+
+function orderData(customerId) {
+  return {
+    customerId,
+    customerName: "E2E Customer",
+    customerPhone: "9876543210",
+    serviceId: "electrical",
+    service: "Electrical",
+    description: "End-to-end test service request for a wall socket.",
+    address: "12 Test Street, Guntur",
+    area: "Guntur",
+    latitude: null,
+    longitude: null,
+    photos: [],
+    status: "SEARCHING",
+    workerId: null,
+    workerName: null,
+    workerPhone: null,
+    workerPhoto: null,
+    workerRating: null,
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+    acceptedAt: null,
+    startedAt: null,
+    completedAt: null,
+    cancelledAt: null,
+    cancellationReason: null,
+    searchVersion: 1,
+    excludedWorkerIds: []
+  };
+}
+
+async function main() {
+  const suffix = Date.now().toString();
+  const customerEmail = `e2e-customer-${suffix}@example.test`;
+  const workerEmail = `e2e-worker-${suffix}@example.test`;
+  const adminEmail = `e2e-admin-${suffix}@example.test`;
+  const customer = await createSignedInUser(customerEmail);
+  const worker = await createSignedInUser(workerEmail);
+  const adminUser = await createSignedInUser(adminEmail);
+  await auth.setCustomUserClaims(adminUser.uid, { admin: true });
+  const adminToken = await refreshToken(adminEmail);
+
+  await db.collection("workers").doc(worker.uid).set({
+    uid: worker.uid,
+    role: "worker",
+    name: "E2E Approved Professional",
+    email: workerEmail,
+    phone: "9876543211",
+    photoURL: "",
+    serviceIds: ["electrical"],
+    serviceAreas: ["Guntur"],
+    serviceRadiusKm: 25,
+    latitude: null,
+    longitude: null,
+    status: "APPROVED",
+    isActive: true,
+    isAvailable: true,
+    ratingTotal: 0,
+    ratingCount: 0,
+    ratingAverage: 0,
+    completedJobs: 0,
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp()
+  });
+
+  const orderId = "e2e-order-" + suffix;
+  await db.collection("orders").doc(orderId).set(orderData(customer.uid));
+  const inboxRef = db.collection("workerInbox").doc(worker.uid).collection("orders").doc(orderId);
+  await waitFor(async () => (await inboxRef.get()).exists, "new request in eligible worker inbox");
+
+  const accepted = await callFunction("acceptServiceRequest", { orderId }, worker.token);
+  assert.equal(accepted.accepted, true, "eligible professional should accept the request");
+  let order = (await db.collection("orders").doc(orderId).get()).data();
+  assert.equal(order.status, "ACCEPTED");
+  assert.equal(order.workerId, worker.uid);
+  assert.equal((await db.collection("workers").doc(worker.uid).get()).data().isAvailable, false);
+  assert.equal((await inboxRef.get()).exists, false);
+
+  for (const status of ["WORKER_ON_THE_WAY", "ARRIVED", "IN_PROGRESS", "COMPLETED"]) {
+    await callFunction("updateServiceStatus", { orderId, status }, worker.token);
+    order = (await db.collection("orders").doc(orderId).get()).data();
+    assert.equal(order.status, status, `job should transition to ${status}`);
+  }
+  await waitFor(async () => (await db.collection("workers").doc(worker.uid).get()).data().completedJobs === 1, "completed job counter");
+
+  const review = await callFunction("submitReview", {
+    orderId,
+    rating: 5,
+    comment: "E2E test review"
+  }, customer.token);
+  assert.equal(review.success, true);
+  const savedReview = await db.collection("reviews").doc(orderId).get();
+  assert.equal(savedReview.data().rating, 5);
+  assert.equal((await db.collection("workers").doc(worker.uid).get()).data().ratingAverage, 5);
+
+  const secondOrderId = "e2e-cancel-" + suffix;
+  await db.collection("orders").doc(secondOrderId).set(orderData(customer.uid));
+  const secondInbox = db.collection("workerInbox").doc(worker.uid).collection("orders").doc(secondOrderId);
+  await waitFor(async () => (await secondInbox.get()).exists, "second request in worker inbox");
+  await callFunction("cancelServiceRequest", { orderId: secondOrderId, reason: "E2E cancellation" }, customer.token);
+  await waitFor(async () => !(await secondInbox.get()).exists, "cancelled request removed from worker inbox");
+  assert.equal((await db.collection("orders").doc(secondOrderId).get()).data().status, "CANCELLED");
+
+  const pendingWorkerId = "pending-" + suffix;
+  await db.collection("workers").doc(pendingWorkerId).set({
+    uid: pendingWorkerId,
+    status: "PENDING",
+    isActive: false,
+    isAvailable: false,
+    createdAt: FieldValue.serverTimestamp()
+  });
+  const verified = await callFunction("setWorkerVerification", {
+    workerId: pendingWorkerId,
+    status: "APPROVED"
+  }, adminToken);
+  assert.equal(verified.status, "APPROVED");
+  const approvedProfile = (await db.collection("workers").doc(pendingWorkerId).get()).data();
+  assert.equal(approvedProfile.isActive, true);
+  assert.equal(approvedProfile.isAvailable, false);
+
+  await assert.rejects(
+    callFunction("setWorkerVerification", { workerId: pendingWorkerId, status: "SUSPENDED" }, customer.token),
+    /403|PERMISSION_DENIED|Administrator access is required/i
+  );
+
+  console.log("PASS: request matching creates a private worker inbox entry");
+  console.log("PASS: eligible worker accepts atomically and is marked unavailable");
+  console.log("PASS: worker job lifecycle reaches COMPLETED in order");
+  console.log("PASS: customer review updates review and worker rating");
+  console.log("PASS: customer cancellation removes the pending worker inbox item");
+  console.log("PASS: admin approval updates worker access");
+  console.log("PASS: non-admin cannot change worker verification");
+}
+
+main().catch(error => {
+  console.error("E2E FAILURE:", error);
+  process.exitCode = 1;
+});
