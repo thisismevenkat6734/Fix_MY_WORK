@@ -73,7 +73,7 @@ service cloud.firestore {
         && request.resource.data.isActive == resource.data.isActive
         && request.resource.data.isAvailable == resource.data.isAvailable
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name","phone","photoURL","serviceIds","serviceAreas","serviceRadiusKm","latitude","longitude","vehicle","updatedAt"])
-        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["serviceIds","serviceAreas","serviceRadiusKm"]) || resource.data.isAvailable == false)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["serviceIds","serviceAreas","serviceRadiusKm","latitude","longitude"]) || resource.data.isAvailable == false)
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 2
         && request.resource.data.name.size() <= 100
