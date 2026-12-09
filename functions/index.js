@@ -74,26 +74,36 @@ exports.acceptServiceRequest = onCall({ region: REGION, enforceAppCheck: false }
   const orderId = validId(request.data?.orderId, "order ID");
   const orderRef = db.collection("orders").doc(orderId);
   const workerRef = db.collection("workers").doc(workerId);
-  const orderBefore = await orderRef.get();
-  if (!orderBefore.exists) throw new HttpsError("not-found", "This service request no longer exists.");
-  if (!(await isServiceEnabled(orderBefore.data().serviceId))) throw new HttpsError("failed-precondition", "This service is temporarily unavailable.");
-
+  const inboxRef = db.collection("workerInbox").doc(workerId).collection("orders").doc(orderId);
+  const settingsRef = db.collection("settings").doc("serviceCatalogue");
   const result = await db.runTransaction(async (tx) => {
-    const [orderSnap, workerSnap] = await Promise.all([tx.get(orderRef), tx.get(workerRef)]);
+    const [orderSnap, workerSnap, inboxSnap, settingsSnap] = await Promise.all([
+      tx.get(orderRef), tx.get(workerRef), tx.get(inboxRef), tx.get(settingsRef)
+    ]);
     if (!orderSnap.exists) throw new HttpsError("not-found", "This service request no longer exists.");
     if (!workerSnap.exists) throw new HttpsError("failed-precondition", "Complete your professional profile first.");
+    if (!inboxSnap.exists) throw new HttpsError("permission-denied", "This request is not in your current professional inbox.");
     const order = orderSnap.data(), worker = workerSnap.data();
+    const disabledIds = settingsSnap.exists && Array.isArray(settingsSnap.data().disabledServiceIds)
+      ? settingsSnap.data().disabledServiceIds : [];
+    if (disabledIds.includes(order.serviceId)) throw new HttpsError("failed-precondition", "This service is temporarily unavailable.");
+    if (order.status !== "SEARCHING" || order.workerId) {
+      return { accepted: false, reason: "ALREADY_ASSIGNED", message: "Another professional has already accepted this request." };
+    }
+    if ((order.excludedWorkerIds || []).includes(workerId)) {
+      throw new HttpsError("permission-denied", "You have already rejected or released this request.");
+    }
     if (worker.status !== "APPROVED" || worker.isActive !== true || worker.isAvailable !== true) {
       throw new HttpsError("permission-denied", "Your professional account is not approved and available.");
     }
     if (!(worker.serviceIds || []).includes(order.serviceId)) {
       throw new HttpsError("permission-denied", "This request is outside your selected services.");
     }
+    if (!isWithinServiceArea(order, worker)) {
+      throw new HttpsError("permission-denied", "This request is outside your configured service area.");
+    }
     const activeJobs = await tx.get(db.collection("orders").where("workerId", "==", workerId).where("status", "in", ["ACCEPTED", "WORKER_ON_THE_WAY", "ARRIVED", "IN_PROGRESS"]).limit(1));
     if (!activeJobs.empty) throw new HttpsError("failed-precondition", "Complete or release your current job before accepting another request.");
-    if (order.status !== "SEARCHING" || order.workerId) {
-      return { accepted: false, reason: "ALREADY_ASSIGNED", message: "Another professional has already accepted this request." };
-    }
     tx.update(orderRef, {
       workerId, workerName: worker.name || "Verified professional",
       workerPhone: worker.phone || "", workerPhoto: worker.photoURL || "",
