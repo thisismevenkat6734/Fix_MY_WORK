@@ -114,7 +114,7 @@ service cloud.firestore {
         && request.resource.data.serviceId.size() >= 2
         && request.resource.data.serviceId.size() <= 100
         && serviceEnabled(request.resource.data.serviceId)
-        && request.resource.data.service is string
+        && request.resource.data["service"] is string
         && request.resource.data.area is string
         && request.resource.data.area.size() >= 2
         && request.resource.data.area.size() <= 100
