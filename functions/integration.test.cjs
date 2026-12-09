@@ -172,6 +172,49 @@ async function main() {
   await waitFor(async () => !(await secondInbox.get()).exists, "cancelled request removed from worker inbox");
   assert.equal((await db.collection("orders").doc(secondOrderId).get()).data().status, "CANCELLED");
 
+  const secondWorkerEmail = `e2e-worker-race-${suffix}@example.test`;
+  const secondWorker = await createSignedInUser(secondWorkerEmail);
+  await db.collection("workers").doc(secondWorker.uid).set({
+    uid: secondWorker.uid,
+    role: "worker",
+    name: "E2E Race Professional",
+    email: secondWorkerEmail,
+    phone: "9876543212",
+    photoURL: "",
+    serviceIds: ["electrical"],
+    serviceAreas: ["Guntur"],
+    serviceRadiusKm: 25,
+    latitude: null,
+    longitude: null,
+    status: "APPROVED",
+    isActive: true,
+    isAvailable: true,
+    ratingTotal: 0,
+    ratingCount: 0,
+    ratingAverage: 0,
+    completedJobs: 0,
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp()
+  });
+
+  const raceOrderId = "e2e-race-" + suffix;
+  await db.collection("orders").doc(raceOrderId).set(orderData(customer.uid));
+  const firstRaceInbox = db.collection("workerInbox").doc(worker.uid).collection("orders").doc(raceOrderId);
+  const secondRaceInbox = db.collection("workerInbox").doc(secondWorker.uid).collection("orders").doc(raceOrderId);
+  await waitFor(async () => (await firstRaceInbox.get()).exists && (await secondRaceInbox.get()).exists,
+    "same request delivered to both eligible professionals");
+  const raceResults = await Promise.all([
+    callFunction("acceptServiceRequest", { orderId: raceOrderId }, worker.token),
+    callFunction("acceptServiceRequest", { orderId: raceOrderId }, secondWorker.token)
+  ]);
+  assert.equal(raceResults.filter(result => result.accepted === true).length, 1,
+    "exactly one professional must win concurrent acceptance");
+  const raceOrder = (await db.collection("orders").doc(raceOrderId).get()).data();
+  assert.equal(raceOrder.status, "ACCEPTED");
+  assert.ok([worker.uid, secondWorker.uid].includes(raceOrder.workerId));
+  await waitFor(async () => !(await firstRaceInbox.get()).exists && !(await secondRaceInbox.get()).exists,
+    "concurrent acceptance clears both professional inbox entries");
+
   const pendingWorkerId = "pending-" + suffix;
   await db.collection("workers").doc(pendingWorkerId).set({
     uid: pendingWorkerId,
@@ -199,6 +242,7 @@ async function main() {
   console.log("PASS: worker job lifecycle reaches COMPLETED in order");
   console.log("PASS: customer review updates review and worker rating");
   console.log("PASS: customer cancellation removes the pending worker inbox item");
+  console.log("PASS: concurrent acceptance allows exactly one professional to win");
   console.log("PASS: admin approval updates worker access");
   console.log("PASS: non-admin cannot change worker verification");
 }
