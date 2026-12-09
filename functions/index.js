@@ -105,8 +105,15 @@ exports.acceptServiceRequest = onCall({ region: REGION, enforceAppCheck: false }
 exports.rejectServiceRequest = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
   const workerId = requireAuth(request);
   const orderId = validId(request.data?.orderId, "order ID");
+  const orderRef = db.collection("orders").doc(orderId);
   const inboxRef = db.collection("workerInbox").doc(workerId).collection("orders").doc(orderId);
-  await inboxRef.delete();
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(orderRef);
+    if (snap.exists && snap.data().status === "SEARCHING" && !snap.data().workerId) {
+      tx.update(orderRef, { excludedWorkerIds: FieldValue.arrayUnion(workerId), updatedAt: FieldValue.serverTimestamp() });
+    }
+    tx.delete(inboxRef);
+  });
   return { success: true };
 });
 
@@ -345,7 +352,7 @@ exports.onServiceRequestReturnedToSearch = onDocumentUpdated({ document: "orders
     if ((after.excludedWorkerIds || []).includes(workerDoc.id)) continue;
     if (!isWithinServiceArea(after, worker)) continue;
     const inboxRef = db.collection("workerInbox").doc(workerDoc.id).collection("orders").doc(event.params.orderId);
-    batch.set(inboxRef, { orderId: event.params.orderId, serviceId: after.serviceId, service: after.service, area: after.area || after.address || "", description: after.description || "", createdAt: FieldValue.serverTimestamp(), searchVersion: Number(after.searchVersion || 1) });
+    batch.set(inboxRef, { orderId: event.params.orderId, serviceId: after.serviceId, service: after.service, area: after.area || "", description: after.description || "", createdAt: FieldValue.serverTimestamp(), searchVersion: Number(after.searchVersion || 1) });
     count++;
   }
   if (count) await batch.commit();
