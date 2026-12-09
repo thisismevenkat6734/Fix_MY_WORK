@@ -161,6 +161,9 @@ async function main() {
   assert.equal(savedReview.data().rating, 5);
   assert.equal((await db.collection("workers").doc(worker.uid).get()).data().ratingAverage, 5);
 
+  await callFunction("setWorkerAvailability", { available: true }, worker.token);
+  assert.equal((await db.collection("workers").doc(worker.uid).get()).data().isAvailable, true);
+
   const secondOrderId = "e2e-cancel-" + suffix;
   await db.collection("orders").doc(secondOrderId).set(orderData(customer.uid));
   const secondInbox = db.collection("workerInbox").doc(worker.uid).collection("orders").doc(secondOrderId);
