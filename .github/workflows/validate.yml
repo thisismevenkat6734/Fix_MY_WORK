@@ -19,5 +19,7 @@ jobs:
         run: node -e "const fs=require('fs'); for (const f of ['firebase.json','firestore.indexes.json','package.json','functions/package.json','customer/manifest.json']) JSON.parse(fs.readFileSync(f,'utf8'));"
       - name: Install Firebase CLI
         run: npm install --global firebase-tools
-      - name: Compile Firestore and Storage rules in emulators
-        run: firebase emulators:exec --only firestore,storage --project fixmywork-d83ba "echo Firestore and Storage emulators started and rules compiled"
+      - name: Install Firebase rules test dependencies
+        run: npm install --no-save firebase@10.12.2 @firebase/rules-unit-testing@3.0.3
+      - name: Test Firestore and Storage authorization in emulators
+        run: firebase emulators:exec --only firestore,storage --project demo-fix-my-work "npm run test:rules"
