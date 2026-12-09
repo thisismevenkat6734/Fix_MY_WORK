@@ -56,6 +56,8 @@ exports.acceptServiceRequest = onCall({ region: REGION, enforceAppCheck: false }
     if (!(worker.serviceIds || []).includes(order.serviceId)) {
       throw new HttpsError("permission-denied", "This request is outside your selected services.");
     }
+    const activeJobs = await tx.get(db.collection("orders").where("workerId", "==", workerId).where("status", "in", ["ACCEPTED", "WORKER_ON_THE_WAY", "ARRIVED", "IN_PROGRESS"]).limit(1));
+    if (!activeJobs.empty) throw new HttpsError("failed-precondition", "Complete or release your current job before accepting another request.");
     if (order.status !== "SEARCHING" || order.workerId) {
       return { accepted: false, reason: "ALREADY_ASSIGNED", message: "Another professional has already accepted this request." };
     }
@@ -71,6 +73,14 @@ exports.acceptServiceRequest = onCall({ region: REGION, enforceAppCheck: false }
     tx.delete(db.collection("workerInbox").doc(workerId).collection("orders").doc(orderId));
     return { accepted: true, message: "Request accepted. Customer details are now available." };
   });
+});
+
+exports.rejectServiceRequest = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
+  const workerId = requireAuth(request);
+  const orderId = validId(request.data?.orderId, "order ID");
+  const inboxRef = db.collection("workerInbox").doc(workerId).collection("orders").doc(orderId);
+  await inboxRef.delete();
+  return { success: true };
 });
 
 exports.updateServiceStatus = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
@@ -105,7 +115,7 @@ exports.updateServiceStatus = onCall({ region: REGION, enforceAppCheck: false },
     if (nextStatus === "COMPLETED" && completionPhotoPath) updates.completionPhotoPath = completionPhotoPath;
     tx.update(orderRef, updates);
     if (nextStatus === "COMPLETED") {
-      tx.update(workerRef, { isAvailable: true, completedJobs: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
+      tx.update(workerRef, { isAvailable: false, completedJobs: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
     }
     return { success: true, status: nextStatus };
   });
@@ -125,7 +135,7 @@ exports.cancelServiceRequest = onCall({ region: REGION, enforceAppCheck: false }
       throw new HttpsError("failed-precondition", "This request can no longer be cancelled online. Contact support for help.");
     }
     tx.update(orderRef, { status: "CANCELLED", cancelledAt: FieldValue.serverTimestamp(), cancellationReason: reason, updatedAt: FieldValue.serverTimestamp() });
-    if (order.workerId) tx.update(db.collection("workers").doc(order.workerId), { isAvailable: true, updatedAt: FieldValue.serverTimestamp() });
+    if (order.workerId) tx.update(db.collection("workers").doc(order.workerId), { isAvailable: false, updatedAt: FieldValue.serverTimestamp() });
     return { success: true };
   });
 });
