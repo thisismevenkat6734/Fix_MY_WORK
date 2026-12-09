@@ -13,6 +13,8 @@ jobs:
         with:
           node-version: 20
       - run: npm run check
+      - name: Run static regression tests
+        run: npm test
       - name: Validate Firebase configuration JSON
         run: node -e "const fs=require('fs'); for (const f of ['firebase.json','firestore.indexes.json','package.json','functions/package.json','customer/manifest.json']) JSON.parse(fs.readFileSync(f,'utf8'));"
       - name: Install Firebase CLI
