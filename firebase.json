@@ -14,7 +14,12 @@
       "**/.*",
       "**/node_modules/**",
       "functions/**",
-      ".github/**"
+      ".github/**",
+      "README.md",
+      "firestore.rules",
+      "storage.rules",
+      "firestore.indexes.json",
+      "package.json"
     ],
     "cleanUrls": true,
     "trailingSlash": false,
