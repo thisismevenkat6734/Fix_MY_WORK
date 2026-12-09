@@ -179,12 +179,22 @@ async function main() {
   const acceptedForCancellation = await callFunction("acceptServiceRequest", { orderId: acceptedCancelOrderId }, worker.token);
   assert.equal(acceptedForCancellation.accepted, true);
   assert.equal((await db.collection("workers").doc(worker.uid).get()).data().isAvailable, false);
+
+  const waitingOrderId = "e2e-waiting-" + suffix;
+  await db.collection("orders").doc(waitingOrderId).set(orderData(customer.uid));
+  const waitingInbox = db.collection("workerInbox").doc(worker.uid).collection("orders").doc(waitingOrderId);
+  await new Promise(resolve => setTimeout(resolve, 800));
+  assert.equal((await waitingInbox.get()).exists, false,
+    "unavailable professional must not receive new requests");
+
   await callFunction("cancelServiceRequest", {
     orderId: acceptedCancelOrderId,
     reason: "Customer cancelled after acceptance"
   }, customer.token);
   await waitFor(async () => (await db.collection("workers").doc(worker.uid).get()).data().isAvailable === true,
     "professional availability restored after accepted booking cancellation");
+  await waitFor(async () => (await waitingInbox.get()).exists,
+    "existing pending request rematched to newly available professional");
   assert.equal((await db.collection("orders").doc(acceptedCancelOrderId).get()).data().status, "CANCELLED");
   assert.equal((await acceptedCancelInbox.get()).exists, false);
 
@@ -258,7 +268,7 @@ async function main() {
   console.log("PASS: worker job lifecycle reaches COMPLETED in order");
   console.log("PASS: customer review updates review and worker rating");
   console.log("PASS: customer cancellation removes the pending worker inbox item");
-  console.log("PASS: accepted booking cancellation restores eligible professional availability");
+  console.log("PASS: accepted booking cancellation restores availability and rematches existing pending requests");
   console.log("PASS: concurrent acceptance allows exactly one professional to win");
   console.log("PASS: admin approval updates worker access");
   console.log("PASS: non-admin cannot change worker verification");
