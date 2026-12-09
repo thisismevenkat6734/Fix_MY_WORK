@@ -2,6 +2,8 @@ const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+const { getStorage } = require("firebase-admin/storage");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
 
 initializeApp();
 const db = getFirestore();
@@ -75,8 +77,17 @@ exports.updateServiceStatus = onCall({ region: REGION, enforceAppCheck: false },
   const workerId = requireAuth(request);
   const orderId = validId(request.data?.orderId, "order ID");
   const nextStatus = request.data?.status;
+  const completionPhotoPath = request.data?.completionPhotoPath || null;
   if (!Object.prototype.hasOwnProperty.call(TRANSITIONS, nextStatus) && nextStatus !== "COMPLETED") {
     throw new HttpsError("invalid-argument", "Unsupported service status.");
+  }
+  if (completionPhotoPath && (typeof completionPhotoPath !== "string" ||
+      !completionPhotoPath.startsWith("completion-photos/" + workerId + "/" + orderId + "/"))) {
+    throw new HttpsError("invalid-argument", "Invalid completion photo reference.");
+  }
+  if (completionPhotoPath) {
+    const [exists] = await getStorage().bucket().file(completionPhotoPath).exists();
+    if (!exists) throw new HttpsError("not-found", "The completion photo upload was not found.");
   }
   const orderRef = db.collection("orders").doc(orderId);
   const workerRef = db.collection("workers").doc(workerId);
@@ -91,6 +102,7 @@ exports.updateServiceStatus = onCall({ region: REGION, enforceAppCheck: false },
     const updates = { status: nextStatus, updatedAt: FieldValue.serverTimestamp() };
     const stamp = { WORKER_ON_THE_WAY: "onTheWayAt", ARRIVED: "arrivedAt", IN_PROGRESS: "startedAt", COMPLETED: "completedAt" }[nextStatus];
     updates[stamp] = FieldValue.serverTimestamp();
+    if (nextStatus === "COMPLETED" && completionPhotoPath) updates.completionPhotoPath = completionPhotoPath;
     tx.update(orderRef, updates);
     if (nextStatus === "COMPLETED") {
       tx.update(workerRef, { isAvailable: true, completedJobs: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
@@ -246,4 +258,20 @@ exports.onNewServiceRequest = onDocumentCreated({ document: "orders/{orderId}", 
   }
   if (count) await batch.commit();
   await snap.ref.update({ notifiedWorkerCount: count, matchingUpdatedAt: FieldValue.serverTimestamp() });
+});
+
+
+exports.expireStaleRequests = onSchedule({ schedule: "every 15 minutes", timeZone: "Asia/Kolkata", region: REGION }, async () => {
+  const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const stale = await db.collection("orders")
+    .where("status", "==", "SEARCHING")
+    .where("createdAt", "<", cutoff)
+    .limit(400).get();
+  if (stale.empty) return;
+  const batch = db.batch();
+  stale.docs.forEach((item) => batch.update(item.ref, {
+    status: "EXPIRED", expiredAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp()
+  }));
+  await batch.commit();
 });
