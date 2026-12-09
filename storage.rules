@@ -8,17 +8,26 @@ service firebase.storage {
         && request.resource.contentType.matches('image/(jpeg|png|webp)');
     }
     function admin() { return signedIn() && request.auth.token.admin == true; }
+    function orderExists(orderId) {
+      return firestore.exists(/databases/(default)/documents/orders/$(orderId));
+    }
     function order(orderId) {
       return firestore.get(/databases/(default)/documents/orders/$(orderId)).data;
+    }
+    function workerExists(workerId) {
+      return firestore.exists(/databases/(default)/documents/workers/$(workerId));
     }
     match /order-photos/{customerId}/{orderId}/{fileName} {
       allow create: if signedIn() && request.auth.uid == customerId
         && validImage()
+        && orderExists(orderId)
         && order(orderId).customerId == customerId;
-      allow read: if signedIn() && (request.auth.uid == customerId || admin()
-        || order(orderId).workerId == request.auth.uid);
+      allow read: if signedIn() && orderExists(orderId)
+        && (request.auth.uid == customerId || admin()
+          || order(orderId).workerId == request.auth.uid);
       allow update: if false;
       allow delete: if signedIn() && request.auth.uid == customerId
+        && orderExists(orderId)
         && order(orderId).customerId == customerId;
     }
     match /worker-photos/{workerId}/{fileName} {
@@ -29,12 +38,15 @@ service firebase.storage {
     }
     match /completion-photos/{workerId}/{orderId}/{fileName} {
       allow create: if signedIn() && request.auth.uid == workerId && validImage()
+        && orderExists(orderId)
+        && workerExists(workerId)
         && order(orderId).workerId == workerId
         && order(orderId).status == "IN_PROGRESS"
         && firestore.get(/databases/(default)/documents/workers/$(workerId)).data.status == "APPROVED"
         && firestore.get(/databases/(default)/documents/workers/$(workerId)).data.isActive == true;
-      allow read: if signedIn() && (request.auth.uid == workerId || admin()
-        || order(orderId).customerId == request.auth.uid);
+      allow read: if signedIn() && orderExists(orderId)
+        && (request.auth.uid == workerId || admin()
+          || order(orderId).customerId == request.auth.uid);
       allow update, delete: if false;
     }
     match /{allPaths=**} { allow read, write: if false; }
