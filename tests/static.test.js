@@ -89,8 +89,8 @@ test("customer and worker service workers keep caches isolated and refresh onlin
   const worker = read("worker/sw.js");
   assert.match(customer, /fix-my-work-customer-/);
   assert.match(worker, /fix-my-work-worker-/);
-  assert.match(customer, /fetch\(req\)[\s\S]*?catch\([^)]+\)[\s\S]*?caches\.match\(req\)/);
-  assert.match(worker, /fetch\(request\)[\s\S]*?catch\([^)]+\)[\s\S]*?caches\.match\(request\)/);
+  assert.match(customer, /fetch\\(req\\)[\\s\\S]*?catch\\(\\(\\)=>caches\\.match\\(req\\)/);
+  assert.match(worker, /fetch\\(request\\)[\\s\\S]*?catch\\(\\(\\)=>caches\\.match\\(request\\)/);
   assert.doesNotMatch(customer, /keys\.filter\(k=>k!==CACHE\)/);
   assert.doesNotMatch(worker, /keys\.filter\(key=>key!==CACHE\)/);
 });
