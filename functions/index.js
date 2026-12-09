@@ -8,6 +8,7 @@ const { onSchedule } = require("firebase-functions/v2/scheduler");
 initializeApp();
 const db = getFirestore();
 const REGION = "asia-south1";
+const ENFORCE_APP_CHECK = process.env.ENFORCE_APP_CHECK === "true";
 const TERMINAL = new Set(["COMPLETED", "CANCELLED", "EXPIRED"]);
 const TRANSITIONS = {
   ACCEPTED: ["WORKER_ON_THE_WAY"],
@@ -69,7 +70,7 @@ async function clearWorkerInbox(orderId) {
   }
 }
 
-exports.acceptServiceRequest = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
+exports.acceptServiceRequest = onCall({ region: REGION, enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
   const workerId = requireAuth(request);
   const orderId = validId(request.data?.orderId, "order ID");
   const orderRef = db.collection("orders").doc(orderId);
@@ -120,7 +121,7 @@ exports.acceptServiceRequest = onCall({ region: REGION, enforceAppCheck: false }
   return result;
 });
 
-exports.rejectServiceRequest = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
+exports.rejectServiceRequest = onCall({ region: REGION, enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
   const workerId = requireAuth(request);
   const orderId = validId(request.data?.orderId, "order ID");
   const orderRef = db.collection("orders").doc(orderId);
@@ -143,7 +144,7 @@ exports.rejectServiceRequest = onCall({ region: REGION, enforceAppCheck: false }
   return { success: true };
 });
 
-exports.updateServiceStatus = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
+exports.updateServiceStatus = onCall({ region: REGION, enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
   const workerId = requireAuth(request);
   const orderId = validId(request.data?.orderId, "order ID");
   const nextStatus = request.data?.status;
@@ -181,7 +182,7 @@ exports.updateServiceStatus = onCall({ region: REGION, enforceAppCheck: false },
   });
 });
 
-exports.cancelServiceRequest = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
+exports.cancelServiceRequest = onCall({ region: REGION, enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
   const uid = requireAuth(request);
   const orderId = validId(request.data?.orderId, "order ID");
   const reason = String(request.data?.reason || "Cancelled by customer").trim().slice(0, 300);
@@ -202,7 +203,7 @@ exports.cancelServiceRequest = onCall({ region: REGION, enforceAppCheck: false }
   return result;
 });
 
-exports.cancelWorkerAssignment = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
+exports.cancelWorkerAssignment = onCall({ region: REGION, enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
   const workerId = requireAuth(request);
   const orderId = validId(request.data?.orderId, "order ID");
   const reason = String(request.data?.reason || "Professional cancelled").trim().slice(0, 300);
@@ -226,7 +227,7 @@ exports.cancelWorkerAssignment = onCall({ region: REGION, enforceAppCheck: false
   });
 });
 
-exports.setWorkerVerification = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
+exports.setWorkerVerification = onCall({ region: REGION, enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
   requireAdmin(request);
   const workerId = validId(request.data?.workerId, "worker ID");
   const status = request.data?.status;
@@ -240,7 +241,7 @@ exports.setWorkerVerification = onCall({ region: REGION, enforceAppCheck: false 
   return { success: true, status };
 });
 
-exports.setWorkerAvailability = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
+exports.setWorkerAvailability = onCall({ region: REGION, enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
   const uid = requireAuth(request);
   const available = request.data?.available;
   if (typeof available !== "boolean") throw new HttpsError("invalid-argument", "Availability must be true or false.");
@@ -292,7 +293,7 @@ exports.setWorkerAvailability = onCall({ region: REGION, enforceAppCheck: false 
   return { success: true, available };
 });
 
-exports.submitReview = onCall({ region: REGION, enforceAppCheck: false }, async (request) => {
+exports.submitReview = onCall({ region: REGION, enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
   const uid = requireAuth(request);
   const orderId = validId(request.data?.orderId, "order ID");
   const rating = Number(request.data?.rating);
