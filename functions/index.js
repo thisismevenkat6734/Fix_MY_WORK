@@ -251,7 +251,7 @@ exports.setWorkerAvailability = onCall({ region: REGION, enforceAppCheck: false 
         if ((order.excludedWorkerIds || []).includes(uid)) continue;
         if (!isWithinServiceArea(order, worker)) continue;
         const inboxRef = db.collection("workerInbox").doc(uid).collection("orders").doc(orderDoc.id);
-        batch.set(inboxRef, { orderId: orderDoc.id, serviceId, service: order.service, area: order.area || order.address || "", description: order.description || "", createdAt: FieldValue.serverTimestamp(), searchVersion: Number(order.searchVersion || 1) });
+        batch.set(inboxRef, { orderId: orderDoc.id, serviceId, service: order.service, area: order.area || "", description: order.description || "", createdAt: FieldValue.serverTimestamp(), searchVersion: Number(order.searchVersion || 1) });
         writes++;
       }
     }
@@ -307,7 +307,7 @@ exports.onNewServiceRequest = onDocumentCreated({ document: "orders/{orderId}", 
     const inboxRef = db.collection("workerInbox").doc(workerDoc.id).collection("orders").doc(snap.id);
     batch.set(inboxRef, {
       orderId: snap.id, serviceId: order.serviceId, service: order.service,
-      area: order.area || order.address || "", description: order.description || "",
+      area: order.area || "", description: order.description || "",
       createdAt: FieldValue.serverTimestamp(), searchVersion: Number(order.searchVersion || 1)
     });
     count++;
