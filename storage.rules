@@ -22,7 +22,7 @@ service firebase.storage {
         && validImage()
         && orderExists(orderId)
         && order(orderId).customerId == customerId
-        && order(orderId).status == "SEARCHING";
+        && ["SEARCHING", "ACCEPTED", "WORKER_ON_THE_WAY", "ARRIVED", "IN_PROGRESS"].hasAny([order(orderId).status]);
       allow read: if signedIn() && orderExists(orderId)
         && (request.auth.uid == customerId || admin()
           || order(orderId).workerId == request.auth.uid);
