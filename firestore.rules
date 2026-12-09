@@ -124,7 +124,16 @@ service cloud.firestore {
         && request.resource.data.description.size() >= 10
         && request.resource.data.description.size() <= 1500
         && request.resource.data.photos is list
-        && request.resource.data.photos.size() <= 4
+        && request.resource.data.photos.size() == 0
+        && request.resource.data.workerName == null
+        && request.resource.data.workerPhone == null
+        && request.resource.data.workerPhoto == null
+        && request.resource.data.workerRating == null
+        && request.resource.data.acceptedAt == null
+        && request.resource.data.startedAt == null
+        && request.resource.data.completedAt == null
+        && request.resource.data.cancelledAt == null
+        && request.resource.data.cancellationReason == null
         && (request.resource.data.latitude == null || (request.resource.data.latitude is number && request.resource.data.latitude >= -90 && request.resource.data.latitude <= 90))
         && (request.resource.data.longitude == null || (request.resource.data.longitude is number && request.resource.data.longitude >= -180 && request.resource.data.longitude <= 180))
         && request.resource.data.status == "SEARCHING"
