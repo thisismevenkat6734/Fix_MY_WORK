@@ -1,6 +1,6 @@
 name: Validate application source
 concurrency:
-  group: validate-${{ github.workflow }}-${{ github.ref }}
+  group: validate-v2-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 on:
   push:
