@@ -89,8 +89,8 @@ test("customer and worker service workers keep caches isolated and refresh onlin
   const worker = read("worker/sw.js");
   assert.match(customer, /fix-my-work-customer-/);
   assert.match(worker, /fix-my-work-worker-/);
-  assert.match(customer, /fetch\\(req\\)[\\s\\S]*?catch\\(\\(\\)=>caches\\.match\\(req\\)/);
-  assert.match(worker, /fetch\\(request\\)[\\s\\S]*?catch\\(\\(\\)=>caches\\.match\\(request\\)/);
+  assert.ok(customer.includes("fetch(req)") && customer.includes("catch(()=>caches.match(req)"), "Customer shell must use network-first with cached fallback");
+  assert.ok(worker.includes("fetch(request)") && worker.includes("catch(()=>caches.match(request)"), "Worker shell must use network-first with cached fallback");
   assert.doesNotMatch(customer, /keys\.filter\(k=>k!==CACHE\)/);
   assert.doesNotMatch(worker, /keys\.filter\(key=>key!==CACHE\)/);
 });
