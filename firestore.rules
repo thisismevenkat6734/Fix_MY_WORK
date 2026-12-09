@@ -17,7 +17,792 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 2
         && request.resource.data.name.size() <= 100
-        && request.resource.data.email == request.auth.token.email;
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.phone is string
+        && (request.resource.data.phone == "" || request.resource.data.phone.matches('^\\+?[0-9]{10,15}
+      allow read: if self(uid) || isAdmin();
+      allow update: if self(uid)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == "customer"
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name","phone","address","photoURL","updatedAt"])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.phone is string
+        && (request.resource.data.phone == "" || request.resource.data.phone.matches('^\\+?[0-9]{10,15}
+    }
+
+    match /workers/{uid} {
+      allow create: if self(uid)
+        && request.resource.data.keys().hasOnly(["uid","role","name","email","phone","photoURL","serviceIds","serviceAreas","serviceRadiusKm","latitude","longitude","status","isActive","isAvailable","createdAt","updatedAt"])
+        && request.resource.data.uid == uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role == "worker"
+        && request.resource.data.status == "PENDING"
+        && request.resource.data.isActive == false
+        && request.resource.data.isAvailable == false
+        && request.resource.data.serviceIds is list
+        && request.resource.data.serviceIds.size() >= 1
+        && request.resource.data.serviceIds.size() <= 10
+        && request.resource.data.serviceAreas is list
+        && request.resource.data.serviceAreas.size() >= 1
+        && request.resource.data.serviceAreas.size() <= 20
+        && request.resource.data.serviceRadiusKm is number
+        && request.resource.data.serviceRadiusKm >= 1
+        && request.resource.data.serviceRadiusKm <= 100
+        && request.resource.data.phone is string
+        && request.resource.data.phone.matches('^\\+?[0-9]{10,15}
+      allow read: if self(uid) || isAdmin();
+      allow update: if self(uid)
+        && resource.data.uid == uid
+        && resource.data.status != "SUSPENDED"
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.isActive == resource.data.isActive
+        && request.resource.data.isAvailable == resource.data.isAvailable
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name","phone","photoURL","serviceIds","serviceAreas","serviceRadiusKm","latitude","longitude","vehicle","updatedAt"])
+        && request.resource.data.serviceIds is list
+        && request.resource.data.serviceIds.size() >= 1
+        && request.resource.data.serviceIds.size() <= 10
+        && request.resource.data.serviceAreas is list
+        && request.resource.data.serviceAreas.size() >= 1
+        && request.resource.data.serviceAreas.size() <= 20
+        && request.resource.data.serviceRadiusKm is number
+        && request.resource.data.serviceRadiusKm >= 1
+        && request.resource.data.serviceRadiusKm <= 100;
+      allow delete: if false;
+    }
+
+    match /orders/{orderId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          "customerId","customerName","customerPhone","serviceId","service",
+          "description","address","area","latitude","longitude","photos","status",
+          "workerId","workerName","workerPhone","workerPhoto","workerRating",
+          "createdAt","updatedAt","acceptedAt","startedAt","completedAt",
+          "cancelledAt","cancellationReason","searchVersion"
+        ])
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.customerName is string
+        && request.resource.data.customerName.size() >= 2
+        && request.resource.data.customerName.size() <= 100
+        && request.resource.data.customerPhone is string
+        && request.resource.data.customerPhone.matches('^\\+?[0-9]{10,15}$')
+        && request.resource.data.serviceId is string
+        && request.resource.data.serviceId.size() >= 2
+        && request.resource.data.serviceId.size() <= 100
+        && serviceEnabled(request.resource.data.serviceId)
+        && request.resource.data.service is string
+        && request.resource.data.area is string
+        && request.resource.data.area.size() >= 2
+        && request.resource.data.area.size() <= 100
+        && request.resource.data.address is string
+        && request.resource.data.address.size() >= 8
+        && request.resource.data.address.size() <= 500
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 10
+        && request.resource.data.description.size() <= 1500
+        && request.resource.data.photos is list
+        && request.resource.data.photos.size() <= 4
+        && (request.resource.data.latitude == null || request.resource.data.latitude is number)
+        && (request.resource.data.longitude == null || request.resource.data.longitude is number)
+        && request.resource.data.status == "SEARCHING"
+        && request.resource.data.workerId == null
+        && request.resource.data.createdAt == request.time;
+      allow get: if isAdmin()
+        || (signedIn() && resource.data.customerId == request.auth.uid)
+        || (signedIn() && resource.data.workerId == request.auth.uid);
+      allow list: if isAdmin()
+        || (signedIn() && resource.data.customerId == request.auth.uid)
+        || (signedIn() && resource.data.workerId == request.auth.uid);
+      allow update: if signedIn()
+        && resource.data.customerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["photos","updatedAt"])
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.workerId == resource.data.workerId
+        && request.resource.data.photos is list
+        && request.resource.data.photos.size() <= 4;
+      allow delete: if false;
+    }
+
+    match /workerInbox/{uid}/orders/{orderId} {
+      allow read: if self(uid) || isAdmin();
+      allow write: if false;
+    }
+
+    match /reviews/{id} {
+      allow create, update, delete: if false;
+      allow read: if isAdmin()
+        || (signedIn() && (resource.data.customerId == request.auth.uid || resource.data.workerId == request.auth.uid));
+    }
+
+    match /supportTickets/{id} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(["userId","userEmail","subject","message","status","createdAt"])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.userEmail == request.auth.token.email
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() >= 1
+        && request.resource.data.subject.size() <= 100
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 10
+        && request.resource.data.message.size() <= 1500
+        && request.resource.data.status == "OPEN"
+        && request.resource.data.createdAt == request.time;
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
+    match /notifications/{id} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /settings/{path=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+})
+        && request.resource.data.photoURL is string
+        && request.resource.data.photoURL.size() <= 2048
+        && (request.resource.data.latitude == null || (request.resource.data.latitude is number && request.resource.data.latitude >= -90 && request.resource.data.latitude <= 90))
+        && (request.resource.data.longitude == null || (request.resource.data.longitude is number && request.resource.data.longitude >= -180 && request.resource.data.longitude <= 180));
+      allow read: if self(uid) || isAdmin();
+      allow update: if self(uid)
+        && resource.data.uid == uid
+        && resource.data.status != "SUSPENDED"
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.isActive == resource.data.isActive
+        && request.resource.data.isAvailable == resource.data.isAvailable
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name","phone","photoURL","serviceIds","serviceAreas","serviceRadiusKm","latitude","longitude","vehicle","updatedAt"])
+        && request.resource.data.serviceIds is list
+        && request.resource.data.serviceIds.size() >= 1
+        && request.resource.data.serviceIds.size() <= 10
+        && request.resource.data.serviceAreas is list
+        && request.resource.data.serviceAreas.size() >= 1
+        && request.resource.data.serviceAreas.size() <= 20
+        && request.resource.data.serviceRadiusKm is number
+        && request.resource.data.serviceRadiusKm >= 1
+        && request.resource.data.serviceRadiusKm <= 100;
+      allow delete: if false;
+    }
+
+    match /orders/{orderId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          "customerId","customerName","customerPhone","serviceId","service",
+          "description","address","area","latitude","longitude","photos","status",
+          "workerId","workerName","workerPhone","workerPhoto","workerRating",
+          "createdAt","updatedAt","acceptedAt","startedAt","completedAt",
+          "cancelledAt","cancellationReason","searchVersion"
+        ])
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.customerName is string
+        && request.resource.data.customerName.size() >= 2
+        && request.resource.data.customerName.size() <= 100
+        && request.resource.data.customerPhone is string
+        && request.resource.data.customerPhone.matches('^\\+?[0-9]{10,15}$')
+        && request.resource.data.serviceId is string
+        && request.resource.data.serviceId.size() >= 2
+        && request.resource.data.serviceId.size() <= 100
+        && request.resource.data.service is string
+        && request.resource.data.area is string
+        && request.resource.data.area.size() >= 2
+        && request.resource.data.area.size() <= 100
+        && request.resource.data.address is string
+        && request.resource.data.address.size() >= 8
+        && request.resource.data.address.size() <= 500
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 10
+        && request.resource.data.description.size() <= 1500
+        && request.resource.data.photos is list
+        && request.resource.data.photos.size() <= 4
+        && (request.resource.data.latitude == null || request.resource.data.latitude is number)
+        && (request.resource.data.longitude == null || request.resource.data.longitude is number)
+        && request.resource.data.status == "SEARCHING"
+        && request.resource.data.workerId == null
+        && request.resource.data.createdAt == request.time;
+      allow get: if isAdmin()
+        || (signedIn() && resource.data.customerId == request.auth.uid)
+        || (signedIn() && resource.data.workerId == request.auth.uid);
+      allow list: if isAdmin()
+        || (signedIn() && resource.data.customerId == request.auth.uid)
+        || (signedIn() && resource.data.workerId == request.auth.uid);
+      allow update: if signedIn()
+        && resource.data.customerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["photos","updatedAt"])
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.workerId == resource.data.workerId
+        && request.resource.data.photos is list
+        && request.resource.data.photos.size() <= 4;
+      allow delete: if false;
+    }
+
+    match /workerInbox/{uid}/orders/{orderId} {
+      allow read: if self(uid) || isAdmin();
+      allow write: if false;
+    }
+
+    match /reviews/{id} {
+      allow create, update, delete: if false;
+      allow read: if isAdmin()
+        || (signedIn() && (resource.data.customerId == request.auth.uid || resource.data.workerId == request.auth.uid));
+    }
+
+    match /supportTickets/{id} {
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() >= 1
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 10
+        && request.resource.data.message.size() <= 1500;
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
+    match /notifications/{id} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /settings/{path=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}))
+        && request.resource.data.createdAt == request.time;
+      allow read: if self(uid) || isAdmin();
+      allow update: if self(uid)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == "customer"
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name","phone","address","photoURL","updatedAt"])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 100;
+      allow delete: if false;
+    }
+
+    match /workers/{uid} {
+      allow create: if self(uid)
+        && request.resource.data.keys().hasOnly(["uid","role","name","email","phone","photoURL","serviceIds","serviceAreas","serviceRadiusKm","latitude","longitude","status","isActive","isAvailable","createdAt","updatedAt"])
+        && request.resource.data.uid == uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role == "worker"
+        && request.resource.data.status == "PENDING"
+        && request.resource.data.isActive == false
+        && request.resource.data.isAvailable == false
+        && request.resource.data.serviceIds is list
+        && request.resource.data.serviceIds.size() >= 1
+        && request.resource.data.serviceIds.size() <= 10
+        && request.resource.data.serviceAreas is list
+        && request.resource.data.serviceAreas.size() >= 1
+        && request.resource.data.serviceAreas.size() <= 20
+        && request.resource.data.serviceRadiusKm is number
+        && request.resource.data.serviceRadiusKm >= 1
+        && request.resource.data.serviceRadiusKm <= 100
+        && request.resource.data.phone is string
+        && request.resource.data.phone.matches('^\\+?[0-9]{10,15}
+      allow read: if self(uid) || isAdmin();
+      allow update: if self(uid)
+        && resource.data.uid == uid
+        && resource.data.status != "SUSPENDED"
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.isActive == resource.data.isActive
+        && request.resource.data.isAvailable == resource.data.isAvailable
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name","phone","photoURL","serviceIds","serviceAreas","serviceRadiusKm","latitude","longitude","vehicle","updatedAt"])
+        && request.resource.data.serviceIds is list
+        && request.resource.data.serviceIds.size() >= 1
+        && request.resource.data.serviceIds.size() <= 10
+        && request.resource.data.serviceAreas is list
+        && request.resource.data.serviceAreas.size() >= 1
+        && request.resource.data.serviceAreas.size() <= 20
+        && request.resource.data.serviceRadiusKm is number
+        && request.resource.data.serviceRadiusKm >= 1
+        && request.resource.data.serviceRadiusKm <= 100;
+      allow delete: if false;
+    }
+
+    match /orders/{orderId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          "customerId","customerName","customerPhone","serviceId","service",
+          "description","address","area","latitude","longitude","photos","status",
+          "workerId","workerName","workerPhone","workerPhoto","workerRating",
+          "createdAt","updatedAt","acceptedAt","startedAt","completedAt",
+          "cancelledAt","cancellationReason","searchVersion"
+        ])
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.customerName is string
+        && request.resource.data.customerName.size() >= 2
+        && request.resource.data.customerName.size() <= 100
+        && request.resource.data.customerPhone is string
+        && request.resource.data.customerPhone.matches('^\\+?[0-9]{10,15}$')
+        && request.resource.data.serviceId is string
+        && request.resource.data.serviceId.size() >= 2
+        && request.resource.data.serviceId.size() <= 100
+        && serviceEnabled(request.resource.data.serviceId)
+        && request.resource.data.service is string
+        && request.resource.data.area is string
+        && request.resource.data.area.size() >= 2
+        && request.resource.data.area.size() <= 100
+        && request.resource.data.address is string
+        && request.resource.data.address.size() >= 8
+        && request.resource.data.address.size() <= 500
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 10
+        && request.resource.data.description.size() <= 1500
+        && request.resource.data.photos is list
+        && request.resource.data.photos.size() <= 4
+        && (request.resource.data.latitude == null || request.resource.data.latitude is number)
+        && (request.resource.data.longitude == null || request.resource.data.longitude is number)
+        && request.resource.data.status == "SEARCHING"
+        && request.resource.data.workerId == null
+        && request.resource.data.createdAt == request.time;
+      allow get: if isAdmin()
+        || (signedIn() && resource.data.customerId == request.auth.uid)
+        || (signedIn() && resource.data.workerId == request.auth.uid);
+      allow list: if isAdmin()
+        || (signedIn() && resource.data.customerId == request.auth.uid)
+        || (signedIn() && resource.data.workerId == request.auth.uid);
+      allow update: if signedIn()
+        && resource.data.customerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["photos","updatedAt"])
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.workerId == resource.data.workerId
+        && request.resource.data.photos is list
+        && request.resource.data.photos.size() <= 4;
+      allow delete: if false;
+    }
+
+    match /workerInbox/{uid}/orders/{orderId} {
+      allow read: if self(uid) || isAdmin();
+      allow write: if false;
+    }
+
+    match /reviews/{id} {
+      allow create, update, delete: if false;
+      allow read: if isAdmin()
+        || (signedIn() && (resource.data.customerId == request.auth.uid || resource.data.workerId == request.auth.uid));
+    }
+
+    match /supportTickets/{id} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(["userId","userEmail","subject","message","status","createdAt"])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.userEmail == request.auth.token.email
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() >= 1
+        && request.resource.data.subject.size() <= 100
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 10
+        && request.resource.data.message.size() <= 1500
+        && request.resource.data.status == "OPEN"
+        && request.resource.data.createdAt == request.time;
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
+    match /notifications/{id} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /settings/{path=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+})
+        && request.resource.data.photoURL is string
+        && request.resource.data.photoURL.size() <= 2048
+        && (request.resource.data.latitude == null || (request.resource.data.latitude is number && request.resource.data.latitude >= -90 && request.resource.data.latitude <= 90))
+        && (request.resource.data.longitude == null || (request.resource.data.longitude is number && request.resource.data.longitude >= -180 && request.resource.data.longitude <= 180));
+      allow read: if self(uid) || isAdmin();
+      allow update: if self(uid)
+        && resource.data.uid == uid
+        && resource.data.status != "SUSPENDED"
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.isActive == resource.data.isActive
+        && request.resource.data.isAvailable == resource.data.isAvailable
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name","phone","photoURL","serviceIds","serviceAreas","serviceRadiusKm","latitude","longitude","vehicle","updatedAt"])
+        && request.resource.data.serviceIds is list
+        && request.resource.data.serviceIds.size() >= 1
+        && request.resource.data.serviceIds.size() <= 10
+        && request.resource.data.serviceAreas is list
+        && request.resource.data.serviceAreas.size() >= 1
+        && request.resource.data.serviceAreas.size() <= 20
+        && request.resource.data.serviceRadiusKm is number
+        && request.resource.data.serviceRadiusKm >= 1
+        && request.resource.data.serviceRadiusKm <= 100;
+      allow delete: if false;
+    }
+
+    match /orders/{orderId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          "customerId","customerName","customerPhone","serviceId","service",
+          "description","address","area","latitude","longitude","photos","status",
+          "workerId","workerName","workerPhone","workerPhoto","workerRating",
+          "createdAt","updatedAt","acceptedAt","startedAt","completedAt",
+          "cancelledAt","cancellationReason","searchVersion"
+        ])
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.customerName is string
+        && request.resource.data.customerName.size() >= 2
+        && request.resource.data.customerName.size() <= 100
+        && request.resource.data.customerPhone is string
+        && request.resource.data.customerPhone.matches('^\\+?[0-9]{10,15}$')
+        && request.resource.data.serviceId is string
+        && request.resource.data.serviceId.size() >= 2
+        && request.resource.data.serviceId.size() <= 100
+        && request.resource.data.service is string
+        && request.resource.data.area is string
+        && request.resource.data.area.size() >= 2
+        && request.resource.data.area.size() <= 100
+        && request.resource.data.address is string
+        && request.resource.data.address.size() >= 8
+        && request.resource.data.address.size() <= 500
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 10
+        && request.resource.data.description.size() <= 1500
+        && request.resource.data.photos is list
+        && request.resource.data.photos.size() <= 4
+        && (request.resource.data.latitude == null || request.resource.data.latitude is number)
+        && (request.resource.data.longitude == null || request.resource.data.longitude is number)
+        && request.resource.data.status == "SEARCHING"
+        && request.resource.data.workerId == null
+        && request.resource.data.createdAt == request.time;
+      allow get: if isAdmin()
+        || (signedIn() && resource.data.customerId == request.auth.uid)
+        || (signedIn() && resource.data.workerId == request.auth.uid);
+      allow list: if isAdmin()
+        || (signedIn() && resource.data.customerId == request.auth.uid)
+        || (signedIn() && resource.data.workerId == request.auth.uid);
+      allow update: if signedIn()
+        && resource.data.customerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["photos","updatedAt"])
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.workerId == resource.data.workerId
+        && request.resource.data.photos is list
+        && request.resource.data.photos.size() <= 4;
+      allow delete: if false;
+    }
+
+    match /workerInbox/{uid}/orders/{orderId} {
+      allow read: if self(uid) || isAdmin();
+      allow write: if false;
+    }
+
+    match /reviews/{id} {
+      allow create, update, delete: if false;
+      allow read: if isAdmin()
+        || (signedIn() && (resource.data.customerId == request.auth.uid || resource.data.workerId == request.auth.uid));
+    }
+
+    match /supportTickets/{id} {
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() >= 1
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 10
+        && request.resource.data.message.size() <= 1500;
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
+    match /notifications/{id} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /settings/{path=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}))
+        && (!("photoURL" in request.resource.data) || (request.resource.data.photoURL is string && request.resource.data.photoURL.size() <= 2048))
+        && (!("address" in request.resource.data) || (request.resource.data.address is string && request.resource.data.address.size() <= 500));
+      allow delete: if false;
+    }
+
+    match /workers/{uid} {
+      allow create: if self(uid)
+        && request.resource.data.keys().hasOnly(["uid","role","name","email","phone","photoURL","serviceIds","serviceAreas","serviceRadiusKm","latitude","longitude","status","isActive","isAvailable","createdAt","updatedAt"])
+        && request.resource.data.uid == uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role == "worker"
+        && request.resource.data.status == "PENDING"
+        && request.resource.data.isActive == false
+        && request.resource.data.isAvailable == false
+        && request.resource.data.serviceIds is list
+        && request.resource.data.serviceIds.size() >= 1
+        && request.resource.data.serviceIds.size() <= 10
+        && request.resource.data.serviceAreas is list
+        && request.resource.data.serviceAreas.size() >= 1
+        && request.resource.data.serviceAreas.size() <= 20
+        && request.resource.data.serviceRadiusKm is number
+        && request.resource.data.serviceRadiusKm >= 1
+        && request.resource.data.serviceRadiusKm <= 100
+        && request.resource.data.phone is string
+        && request.resource.data.phone.matches('^\\+?[0-9]{10,15}
+      allow read: if self(uid) || isAdmin();
+      allow update: if self(uid)
+        && resource.data.uid == uid
+        && resource.data.status != "SUSPENDED"
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.isActive == resource.data.isActive
+        && request.resource.data.isAvailable == resource.data.isAvailable
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name","phone","photoURL","serviceIds","serviceAreas","serviceRadiusKm","latitude","longitude","vehicle","updatedAt"])
+        && request.resource.data.serviceIds is list
+        && request.resource.data.serviceIds.size() >= 1
+        && request.resource.data.serviceIds.size() <= 10
+        && request.resource.data.serviceAreas is list
+        && request.resource.data.serviceAreas.size() >= 1
+        && request.resource.data.serviceAreas.size() <= 20
+        && request.resource.data.serviceRadiusKm is number
+        && request.resource.data.serviceRadiusKm >= 1
+        && request.resource.data.serviceRadiusKm <= 100;
+      allow delete: if false;
+    }
+
+    match /orders/{orderId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          "customerId","customerName","customerPhone","serviceId","service",
+          "description","address","area","latitude","longitude","photos","status",
+          "workerId","workerName","workerPhone","workerPhoto","workerRating",
+          "createdAt","updatedAt","acceptedAt","startedAt","completedAt",
+          "cancelledAt","cancellationReason","searchVersion"
+        ])
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.customerName is string
+        && request.resource.data.customerName.size() >= 2
+        && request.resource.data.customerName.size() <= 100
+        && request.resource.data.customerPhone is string
+        && request.resource.data.customerPhone.matches('^\\+?[0-9]{10,15}$')
+        && request.resource.data.serviceId is string
+        && request.resource.data.serviceId.size() >= 2
+        && request.resource.data.serviceId.size() <= 100
+        && serviceEnabled(request.resource.data.serviceId)
+        && request.resource.data.service is string
+        && request.resource.data.area is string
+        && request.resource.data.area.size() >= 2
+        && request.resource.data.area.size() <= 100
+        && request.resource.data.address is string
+        && request.resource.data.address.size() >= 8
+        && request.resource.data.address.size() <= 500
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 10
+        && request.resource.data.description.size() <= 1500
+        && request.resource.data.photos is list
+        && request.resource.data.photos.size() <= 4
+        && (request.resource.data.latitude == null || request.resource.data.latitude is number)
+        && (request.resource.data.longitude == null || request.resource.data.longitude is number)
+        && request.resource.data.status == "SEARCHING"
+        && request.resource.data.workerId == null
+        && request.resource.data.createdAt == request.time;
+      allow get: if isAdmin()
+        || (signedIn() && resource.data.customerId == request.auth.uid)
+        || (signedIn() && resource.data.workerId == request.auth.uid);
+      allow list: if isAdmin()
+        || (signedIn() && resource.data.customerId == request.auth.uid)
+        || (signedIn() && resource.data.workerId == request.auth.uid);
+      allow update: if signedIn()
+        && resource.data.customerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["photos","updatedAt"])
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.workerId == resource.data.workerId
+        && request.resource.data.photos is list
+        && request.resource.data.photos.size() <= 4;
+      allow delete: if false;
+    }
+
+    match /workerInbox/{uid}/orders/{orderId} {
+      allow read: if self(uid) || isAdmin();
+      allow write: if false;
+    }
+
+    match /reviews/{id} {
+      allow create, update, delete: if false;
+      allow read: if isAdmin()
+        || (signedIn() && (resource.data.customerId == request.auth.uid || resource.data.workerId == request.auth.uid));
+    }
+
+    match /supportTickets/{id} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(["userId","userEmail","subject","message","status","createdAt"])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.userEmail == request.auth.token.email
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() >= 1
+        && request.resource.data.subject.size() <= 100
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 10
+        && request.resource.data.message.size() <= 1500
+        && request.resource.data.status == "OPEN"
+        && request.resource.data.createdAt == request.time;
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
+    match /notifications/{id} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /settings/{path=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+})
+        && request.resource.data.photoURL is string
+        && request.resource.data.photoURL.size() <= 2048
+        && (request.resource.data.latitude == null || (request.resource.data.latitude is number && request.resource.data.latitude >= -90 && request.resource.data.latitude <= 90))
+        && (request.resource.data.longitude == null || (request.resource.data.longitude is number && request.resource.data.longitude >= -180 && request.resource.data.longitude <= 180));
+      allow read: if self(uid) || isAdmin();
+      allow update: if self(uid)
+        && resource.data.uid == uid
+        && resource.data.status != "SUSPENDED"
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.isActive == resource.data.isActive
+        && request.resource.data.isAvailable == resource.data.isAvailable
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name","phone","photoURL","serviceIds","serviceAreas","serviceRadiusKm","latitude","longitude","vehicle","updatedAt"])
+        && request.resource.data.serviceIds is list
+        && request.resource.data.serviceIds.size() >= 1
+        && request.resource.data.serviceIds.size() <= 10
+        && request.resource.data.serviceAreas is list
+        && request.resource.data.serviceAreas.size() >= 1
+        && request.resource.data.serviceAreas.size() <= 20
+        && request.resource.data.serviceRadiusKm is number
+        && request.resource.data.serviceRadiusKm >= 1
+        && request.resource.data.serviceRadiusKm <= 100;
+      allow delete: if false;
+    }
+
+    match /orders/{orderId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          "customerId","customerName","customerPhone","serviceId","service",
+          "description","address","area","latitude","longitude","photos","status",
+          "workerId","workerName","workerPhone","workerPhoto","workerRating",
+          "createdAt","updatedAt","acceptedAt","startedAt","completedAt",
+          "cancelledAt","cancellationReason","searchVersion"
+        ])
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.customerName is string
+        && request.resource.data.customerName.size() >= 2
+        && request.resource.data.customerName.size() <= 100
+        && request.resource.data.customerPhone is string
+        && request.resource.data.customerPhone.matches('^\\+?[0-9]{10,15}$')
+        && request.resource.data.serviceId is string
+        && request.resource.data.serviceId.size() >= 2
+        && request.resource.data.serviceId.size() <= 100
+        && request.resource.data.service is string
+        && request.resource.data.area is string
+        && request.resource.data.area.size() >= 2
+        && request.resource.data.area.size() <= 100
+        && request.resource.data.address is string
+        && request.resource.data.address.size() >= 8
+        && request.resource.data.address.size() <= 500
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 10
+        && request.resource.data.description.size() <= 1500
+        && request.resource.data.photos is list
+        && request.resource.data.photos.size() <= 4
+        && (request.resource.data.latitude == null || request.resource.data.latitude is number)
+        && (request.resource.data.longitude == null || request.resource.data.longitude is number)
+        && request.resource.data.status == "SEARCHING"
+        && request.resource.data.workerId == null
+        && request.resource.data.createdAt == request.time;
+      allow get: if isAdmin()
+        || (signedIn() && resource.data.customerId == request.auth.uid)
+        || (signedIn() && resource.data.workerId == request.auth.uid);
+      allow list: if isAdmin()
+        || (signedIn() && resource.data.customerId == request.auth.uid)
+        || (signedIn() && resource.data.workerId == request.auth.uid);
+      allow update: if signedIn()
+        && resource.data.customerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["photos","updatedAt"])
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.workerId == resource.data.workerId
+        && request.resource.data.photos is list
+        && request.resource.data.photos.size() <= 4;
+      allow delete: if false;
+    }
+
+    match /workerInbox/{uid}/orders/{orderId} {
+      allow read: if self(uid) || isAdmin();
+      allow write: if false;
+    }
+
+    match /reviews/{id} {
+      allow create, update, delete: if false;
+      allow read: if isAdmin()
+        || (signedIn() && (resource.data.customerId == request.auth.uid || resource.data.workerId == request.auth.uid));
+    }
+
+    match /supportTickets/{id} {
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() >= 1
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 10
+        && request.resource.data.message.size() <= 1500;
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
+    match /notifications/{id} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /settings/{path=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}))
+        && request.resource.data.createdAt == request.time;
       allow read: if self(uid) || isAdmin();
       allow update: if self(uid)
         && request.resource.data.uid == resource.data.uid
