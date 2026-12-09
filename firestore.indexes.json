@@ -1,7 +1,7 @@
 {
   "indexes": [
     {
-      "collectionGroup": "serviceRequests",
+      "collectionGroup": "orders",
       "queryScope": "COLLECTION",
       "fields": [
         {
@@ -15,9 +15,27 @@
       ]
     },
     {
-      "collectionGroup": "serviceRequests",
+      "collectionGroup": "orders",
       "queryScope": "COLLECTION",
       "fields": [
+        {
+          "fieldPath": "workerId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "orders",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "workerId",
+          "order": "ASCENDING"
+        },
         {
           "fieldPath": "status",
           "order": "ASCENDING"
@@ -29,48 +47,24 @@
       ]
     },
     {
-      "collectionGroup": "serviceRequests",
+      "collectionGroup": "workers",
       "queryScope": "COLLECTION",
       "fields": [
-        {
-          "fieldPath": "service",
-          "order": "ASCENDING"
-        },
         {
           "fieldPath": "status",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "createdAt",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "professionals",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "service",
+          "fieldPath": "isActive",
           "order": "ASCENDING"
         },
         {
           "fieldPath": "isAvailable",
           "order": "ASCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "professionals",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "status",
-          "order": "ASCENDING"
         },
         {
-          "fieldPath": "createdAt",
-          "order": "DESCENDING"
+          "fieldPath": "serviceIds",
+          "arrayConfig": "CONTAINS"
         }
       ]
     },
@@ -79,12 +73,40 @@
       "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "professionalId",
+          "fieldPath": "workerId",
           "order": "ASCENDING"
         },
         {
           "fieldPath": "createdAt",
           "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "orders",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "orders",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "serviceId",
+          "order": "ASCENDING"
         }
       ]
     }

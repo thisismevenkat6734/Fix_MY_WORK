@@ -8,18 +8,28 @@
     "indexes": "firestore.indexes.json"
   },
   "hosting": {
-    "public": "customer",
+    "public": ".",
     "ignore": [
       "firebase.json",
       "**/.*",
-      "**/node_modules/**"
+      "**/node_modules/**",
+      "functions/**",
+      ".github/**"
     ],
     "cleanUrls": true,
     "trailingSlash": false,
     "rewrites": [
       {
-        "source": "**",
-        "destination": "/index.html"
+        "source": "/customer/**",
+        "destination": "/customer/index.html"
+      },
+      {
+        "source": "/worker/**",
+        "destination": "/worker/index.html"
+      },
+      {
+        "source": "/admin/**",
+        "destination": "/admin/index.html"
       }
     ],
     "headers": [
@@ -33,14 +43,25 @@
         ]
       },
       {
-        "source": "/sw.js",
+        "source": "/**",
         "headers": [
           {
-            "key": "Cache-Control",
-            "value": "no-cache"
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "strict-origin-when-cross-origin"
+          },
+          {
+            "key": "Permissions-Policy",
+            "value": "geolocation=(self), camera=(self)"
           }
         ]
       }
     ]
+  },
+  "storage": {
+    "rules": "storage.rules"
   }
 }

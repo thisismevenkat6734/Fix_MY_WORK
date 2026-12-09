@@ -1,0 +1,27 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function validImage() {
+      return request.resource.size <= 8 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+    function admin() { return signedIn() && request.auth.token.admin == true; }
+    match /order-photos/{customerId}/{orderId}/{fileName} {
+      allow write: if signedIn() && request.auth.uid == customerId && validImage();
+      allow read: if signedIn() && (request.auth.uid == customerId || admin()
+        || firestore.get(/databases/(default)/documents/orders/$(orderId)).data.workerId == request.auth.uid);
+    }
+    match /worker-photos/{workerId}/{fileName} {
+      allow write: if signedIn() && request.auth.uid == workerId && validImage();
+      allow read: if signedIn();
+    }
+    match /completion-photos/{workerId}/{orderId}/{fileName} {
+      allow write: if signedIn() && request.auth.uid == workerId && validImage()
+        && firestore.get(/databases/(default)/documents/orders/$(orderId)).data.workerId == request.auth.uid;
+      allow read: if signedIn() && (request.auth.uid == workerId || admin()
+        || firestore.get(/databases/(default)/documents/orders/$(orderId)).data.customerId == request.auth.uid);
+    }
+    match /{allPaths=**} { allow read, write: if false; }
+  }
+}
