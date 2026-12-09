@@ -230,8 +230,15 @@ exports.submitReview = onCall({ region: REGION, enforceAppCheck: false }, async 
     const order = orderSnap.data();
     if (order.customerId !== uid || order.status !== "COMPLETED" || !order.workerId) throw new HttpsError("permission-denied", "Only the customer of a completed request can review this professional.");
     if (reviewSnap.exists) throw new HttpsError("already-exists", "A review has already been submitted for this request.");
+    const workerRef = db.collection("workers").doc(order.workerId);
+    const workerSnap = await tx.get(workerRef);
+    if (!workerSnap.exists) throw new HttpsError("not-found", "Professional profile not found.");
+    const worker = workerSnap.data();
+    const total = Number(worker.ratingTotal || 0) + rating;
+    const count = Number(worker.ratingCount || 0) + 1;
     tx.create(reviewRef, { orderId, customerId: uid, workerId: order.workerId, rating, comment, createdAt: FieldValue.serverTimestamp() });
-    tx.update(db.collection("workers").doc(order.workerId), { ratingTotal: FieldValue.increment(rating), ratingCount: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
+    tx.update(workerRef, { ratingTotal: total, ratingCount: count, ratingAverage: Math.round((total / count) * 10) / 10, updatedAt: FieldValue.serverTimestamp() });
+    tx.update(orderRef, { reviewed: true, reviewedAt: FieldValue.serverTimestamp() });
     return { success: true };
   });
 });
