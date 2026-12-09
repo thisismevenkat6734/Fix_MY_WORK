@@ -3,11 +3,14 @@
   "version": "2.0.0",
   "private": true,
   "main": "index.js",
-  "engines": { "node": "20" },
+  "engines": {
+    "node": "20"
+  },
   "scripts": {
     "serve": "firebase emulators:start --only functions,firestore",
     "deploy": "firebase deploy --only functions,firestore:rules,firestore:indexes,hosting",
-    "logs": "firebase functions:log"
+    "logs": "firebase functions:log",
+    "set-admin": "node set-admin.js"
   },
   "dependencies": {
     "firebase-admin": "^13.4.0",
