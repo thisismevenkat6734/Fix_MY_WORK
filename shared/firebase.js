@@ -10,7 +10,7 @@ const firebaseConfig = {
   projectId: "fixmywork-d83ba",
   storageBucket: "fixmywork-d83ba.firebasestorage.app",
   messagingSenderId: "207313302232",
-  appId: "1:2078DGLQMXPUsv_p2zQ-NLkziwPQe1XkgU"
+  appId: "1:207313302232:web:73055348982ad84abeddad"
 };
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
