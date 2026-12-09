@@ -61,6 +61,45 @@ function isWithinServiceArea(order, worker) {
   });
 }
 
+async function populateWorkerInbox(workerId, worker) {
+  const serviceIds = (worker.serviceIds || []).slice(0, 10);
+  let batch = db.batch();
+  let writes = 0;
+  for (const serviceId of serviceIds) {
+    if (!(await isServiceEnabled(serviceId))) continue;
+    const pendingQuery = db.collection("orders")
+      .where("status", "==", "SEARCHING")
+      .where("serviceId", "==", serviceId);
+    let cursor = null;
+    while (true) {
+      let pageQuery = pendingQuery.limit(400);
+      if (cursor) pageQuery = pageQuery.startAfter(cursor);
+      const page = await pageQuery.get();
+      if (page.empty) break;
+      for (const orderDoc of page.docs) {
+        const order = orderDoc.data();
+        if ((order.excludedWorkerIds || []).includes(workerId)) continue;
+        if (!isWithinServiceArea(order, worker)) continue;
+        const inboxRef = db.collection("workerInbox").doc(workerId).collection("orders").doc(orderDoc.id);
+        batch.set(inboxRef, {
+          orderId: orderDoc.id, serviceId, service: order.service,
+          area: order.area || "", description: order.description || "",
+          createdAt: FieldValue.serverTimestamp(), searchVersion: Number(order.searchVersion || 1)
+        });
+        writes++;
+        if (writes === 450) {
+          await batch.commit();
+          batch = db.batch();
+          writes = 0;
+        }
+      }
+      cursor = page.docs[page.docs.length - 1];
+      if (page.size < 400) break;
+    }
+  }
+  if (writes) await batch.commit();
+}
+
 async function clearWorkerInbox(orderId) {
   const pending = await db.collectionGroup("orders").where("orderId", "==", orderId).get();
   for (let i = 0; i < pending.docs.length; i += 450) {
@@ -231,10 +270,17 @@ exports.cancelServiceRequest = onCall({ region: REGION, enforceAppCheck: ENFORCE
         updatedAt: FieldValue.serverTimestamp()
       });
     }
-    return { success: true };
+    const workerAvailable = Boolean(order.workerId && workerSnap?.exists &&
+      workerSnap.data().status === "APPROVED" && workerSnap.data().isActive === true &&
+      !otherActiveJobs.docs.some((job) => job.id !== orderId));
+    return { success: true, workerId: order.workerId || null, workerAvailable };
   });
   await clearWorkerInbox(orderId);
-  return result;
+  if (result.workerAvailable && result.workerId) {
+    const workerSnap = await db.collection("workers").doc(result.workerId).get();
+    if (workerSnap.exists) await populateWorkerInbox(result.workerId, workerSnap.data());
+  }
+  return { success: result.success };
 });
 
 exports.cancelWorkerAssignment = onCall({ region: REGION, enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
@@ -359,33 +405,7 @@ exports.setWorkerAvailability = onCall({ region: REGION, enforceAppCheck: ENFORC
   }
   if (available) {
     const profileSnap = await ref.get();
-    const worker = profileSnap.data();
-    const serviceIds = (worker.serviceIds || []).slice(0, 10);
-    let batch = db.batch();
-    let writes = 0;
-    for (const serviceId of serviceIds) {
-      if (!(await isServiceEnabled(serviceId))) continue;
-      const pendingQuery = db.collection("orders").where("status", "==", "SEARCHING").where("serviceId", "==", serviceId);
-      let cursor = null;
-      while (true) {
-        let pageQuery = pendingQuery.limit(400);
-        if (cursor) pageQuery = pageQuery.startAfter(cursor);
-        const page = await pageQuery.get();
-        if (page.empty) break;
-        for (const orderDoc of page.docs) {
-          const order = orderDoc.data();
-          if ((order.excludedWorkerIds || []).includes(uid)) continue;
-          if (!isWithinServiceArea(order, worker)) continue;
-          const inboxRef = db.collection("workerInbox").doc(uid).collection("orders").doc(orderDoc.id);
-          batch.set(inboxRef, { orderId: orderDoc.id, serviceId, service: order.service, area: order.area || "", description: order.description || "", createdAt: FieldValue.serverTimestamp(), searchVersion: Number(order.searchVersion || 1) });
-          writes++;
-          if (writes === 450) { await batch.commit(); batch = db.batch(); writes = 0; }
-        }
-        cursor = page.docs[page.docs.length - 1];
-        if (page.size < 400) break;
-      }
-    }
-    if (writes) await batch.commit();
+    if (profileSnap.exists) await populateWorkerInbox(uid, profileSnap.data());
   }
   return { success: true, available };
 });
