@@ -82,3 +82,23 @@ test("customer and worker history views use bounded pagination", () => {
   assert.match(worker, /loadOlderHistory/);
   assert.match(worker, /where\("status","==","COMPLETED"\).*orderBy\("createdAt","desc"\).*limit\(25\)/);
 });
+
+
+test("customer and worker service workers keep caches isolated and refresh online assets", () => {
+  const customer = read("customer/sw.js");
+  const worker = read("worker/sw.js");
+  assert.match(customer, /fix-my-work-customer-/);
+  assert.match(worker, /fix-my-work-worker-/);
+  assert.match(customer, /fetch\(req\)[\s\S]*?catch\([^)]+\)[\s\S]*?caches\.match\(req\)/);
+  assert.match(worker, /fetch\(request\)[\s\S]*?catch\([^)]+\)[\s\S]*?caches\.match\(request\)/);
+  assert.doesNotMatch(customer, /keys\.filter\(k=>k!==CACHE\)/);
+  assert.doesNotMatch(worker, /keys\.filter\(key=>key!==CACHE\)/);
+});
+
+test("admin pagination copy does not claim fixed record limits", () => {
+  const html = read("admin/index.html");
+  assert.doesNotMatch(html, /Showing up to (500|250) records/);
+  for (const id of ["loadMoreWorkers", "loadMoreOrders", "loadMoreCustomers", "loadMoreTickets"]) {
+    assert.match(html, new RegExp('id="' + id + '"'));
+  }
+});
