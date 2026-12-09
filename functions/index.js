@@ -39,6 +39,11 @@ function distanceKm(aLat, aLng, bLat, bLng) {
   return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
 }
 
+async function isServiceEnabled(serviceId) {
+  const settings = await db.collection("settings").doc("serviceCatalogue").get();
+  return !(settings.exists && (settings.data().disabledServiceIds || []).includes(serviceId));
+}
+
 function isWithinServiceArea(order, worker) {
   const hasCustomerLocation = Number.isFinite(order.latitude) && Number.isFinite(order.longitude);
   const hasWorkerLocation = Number.isFinite(worker.latitude) && Number.isFinite(worker.longitude);
@@ -69,6 +74,9 @@ exports.acceptServiceRequest = onCall({ region: REGION, enforceAppCheck: false }
   const orderId = validId(request.data?.orderId, "order ID");
   const orderRef = db.collection("orders").doc(orderId);
   const workerRef = db.collection("workers").doc(workerId);
+  const orderBefore = await orderRef.get();
+  if (!orderBefore.exists) throw new HttpsError("not-found", "This service request no longer exists.");
+  if (!(await isServiceEnabled(orderBefore.data().serviceId))) throw new HttpsError("failed-precondition", "This service is temporarily unavailable.");
 
   const result = await db.runTransaction(async (tx) => {
     const [orderSnap, workerSnap] = await Promise.all([tx.get(orderRef), tx.get(workerRef)]);
@@ -242,10 +250,11 @@ exports.setWorkerAvailability = onCall({ region: REGION, enforceAppCheck: false 
     const profileSnap = await ref.get();
     const worker = profileSnap.data();
     const serviceIds = (worker.serviceIds || []).slice(0, 10);
-    const batch = db.batch();
+    let batch = db.batch();
     let writes = 0;
     for (const serviceId of serviceIds) {
-      const pending = await db.collection("orders").where("status", "==", "SEARCHING").where("serviceId", "==", serviceId).limit(40).get();
+      if (!(await isServiceEnabled(serviceId))) continue;
+      const pending = await db.collection("orders").where("status", "==", "SEARCHING").where("serviceId", "==", serviceId).limit(450).get();
       for (const orderDoc of pending.docs) {
         const order = orderDoc.data();
         if ((order.excludedWorkerIds || []).includes(uid)) continue;
@@ -253,6 +262,11 @@ exports.setWorkerAvailability = onCall({ region: REGION, enforceAppCheck: false 
         const inboxRef = db.collection("workerInbox").doc(uid).collection("orders").doc(orderDoc.id);
         batch.set(inboxRef, { orderId: orderDoc.id, serviceId, service: order.service, area: order.area || "", description: order.description || "", createdAt: FieldValue.serverTimestamp(), searchVersion: Number(order.searchVersion || 1) });
         writes++;
+        if (writes === 450) {
+          await batch.commit();
+          batch = db.batch();
+          writes = 0;
+        }
       }
     }
     if (writes) await batch.commit();
@@ -291,7 +305,7 @@ exports.onNewServiceRequest = onDocumentCreated({ document: "orders/{orderId}", 
   const snap = event.data;
   if (!snap) return;
   const order = snap.data();
-  if (order.status !== "SEARCHING" || !order.serviceId) return;
+  if (order.status !== "SEARCHING" || !order.serviceId || !(await isServiceEnabled(order.serviceId))) return;
   const workers = await db.collection("workers")
     .where("status", "==", "APPROVED")
     .where("isActive", "==", true)
@@ -338,7 +352,7 @@ exports.onServiceRequestReturnedToSearch = onDocumentUpdated({ document: "orders
   const before = event.data?.before?.data();
   const after = event.data?.after?.data();
   if (!before || !after || before.status === "SEARCHING" || after.status !== "SEARCHING") return;
-  if (!after.serviceId) return;
+  if (!after.serviceId || !(await isServiceEnabled(after.serviceId))) return;
   await clearWorkerInbox(event.params.orderId);
   const workers = await db.collection("workers")
     .where("status", "==", "APPROVED")
