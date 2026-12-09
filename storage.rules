@@ -21,7 +21,8 @@ service firebase.storage {
       allow create: if signedIn() && request.auth.uid == customerId
         && validImage()
         && orderExists(orderId)
-        && order(orderId).customerId == customerId;
+        && order(orderId).customerId == customerId
+        && order(orderId).status == "SEARCHING";
       allow read: if signedIn() && orderExists(orderId)
         && (request.auth.uid == customerId || admin()
           || order(orderId).workerId == request.auth.uid);
