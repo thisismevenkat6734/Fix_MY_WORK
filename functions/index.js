@@ -340,7 +340,7 @@ exports.onNewServiceRequest = onDocumentCreated({ document: "orders/{orderId}", 
     .where("serviceIds", "array-contains", order.serviceId);
   let cursor = null, count = 0, batch = db.batch(), writes = 0;
   while (true) {
-    let pageQuery = workerQuery.orderBy("__name__").limit(400);
+    let pageQuery = workerQuery.limit(400);
     if (cursor) pageQuery = pageQuery.startAfter(cursor);
     const page = await pageQuery.get();
     if (page.empty) break;
@@ -395,7 +395,7 @@ exports.onServiceRequestReturnedToSearch = onDocumentUpdated({ document: "orders
     .where("serviceIds", "array-contains", after.serviceId);
   let cursor = null, count = 0, batch = db.batch(), writes = 0;
   while (true) {
-    let pageQuery = workerQuery.orderBy("__name__").limit(400);
+    let pageQuery = workerQuery.limit(400);
     if (cursor) pageQuery = pageQuery.startAfter(cursor);
     const page = await pageQuery.get();
     if (page.empty) break;
