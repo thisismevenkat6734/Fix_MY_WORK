@@ -10,7 +10,8 @@
     "serve": "firebase emulators:start --only functions,firestore",
     "deploy": "firebase deploy --only functions,firestore:rules,firestore:indexes,storage,hosting",
     "logs": "firebase functions:log",
-    "set-admin": "node set-admin.js"
+    "set-admin": "node set-admin.js",
+    "test:integration": "node integration.test.cjs"
   },
   "dependencies": {
     "firebase-admin": "^13.4.0",
