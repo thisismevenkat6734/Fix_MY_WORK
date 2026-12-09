@@ -60,10 +60,25 @@ test("Firebase hosting rewrite destinations exist", () => {
   }
 });
 
-test("customer PWA manifest references existing icon assets", () => {
-  const manifest = JSON.parse(read("customer/manifest.json"));
-  assert.ok(manifest.icons?.length, "manifest must declare at least one icon");
-  for (const icon of manifest.icons) {
-    assert.ok(existsSync(resolve(root, "customer", icon.src)), "Missing PWA icon: " + icon.src);
+test("customer and worker PWA manifests reference existing icon assets and service workers", () => {
+  for (const app of ["customer", "worker"]) {
+    const manifest = JSON.parse(read(app + "/manifest.json"));
+    assert.ok(manifest.icons?.length, app + " manifest must declare at least one icon");
+    for (const icon of manifest.icons) {
+      assert.ok(existsSync(resolve(root, app, icon.src)), "Missing " + app + " PWA icon: " + icon.src);
+    }
+    assert.ok(existsSync(resolve(root, app, "sw.js")), app + " service worker is missing");
+    assert.match(read(app + "/index.html"), /rel="manifest"/, app + " HTML must link its manifest");
   }
+});
+
+test("customer and worker history views use bounded pagination", () => {
+  const customer = read("customer/app.js");
+  const customerHtml = read("customer/index.html");
+  const worker = read("worker/app.js");
+  assert.match(customer, /loadOlderOrders/);
+  assert.match(customer, /orderBy\("createdAt","desc"\).*limit\(25\)/);
+  assert.match(customerHtml, /id="loadMoreOrders"/);
+  assert.match(worker, /loadOlderHistory/);
+  assert.match(worker, /where\("status","==","COMPLETED"\).*orderBy\("createdAt","desc"\).*limit\(25\)/);
 });
