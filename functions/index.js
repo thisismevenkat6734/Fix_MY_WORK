@@ -39,6 +39,22 @@ function distanceKm(aLat, aLng, bLat, bLng) {
   return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
 }
 
+function isWithinServiceArea(order, worker) {
+  const hasCustomerLocation = Number.isFinite(order.latitude) && Number.isFinite(order.longitude);
+  const hasWorkerLocation = Number.isFinite(worker.latitude) && Number.isFinite(worker.longitude);
+  const radius = Math.min(Math.max(Number(worker.serviceRadiusKm || 25), 1), 100);
+  if (hasCustomerLocation && hasWorkerLocation) {
+    return distanceKm(order.latitude, order.longitude, worker.latitude, worker.longitude) <= radius;
+  }
+  const customerArea = String(order.area || "").toLowerCase().trim();
+  const areas = Array.isArray(worker.serviceAreas) ? worker.serviceAreas : [];
+  if (!customerArea || !areas.length) return false;
+  return areas.some((area) => {
+    const normalized = String(area || "").toLowerCase().trim();
+    return normalized && (customerArea.includes(normalized) || normalized.includes(customerArea));
+  });
+}
+
 async function clearWorkerInbox(orderId) {
   const pending = await db.collectionGroup("orders").where("orderId", "==", orderId).get();
   for (let i = 0; i < pending.docs.length; i += 450) {
@@ -226,10 +242,7 @@ exports.setWorkerAvailability = onCall({ region: REGION, enforceAppCheck: false 
       for (const orderDoc of pending.docs) {
         const order = orderDoc.data();
         if ((order.excludedWorkerIds || []).includes(uid)) continue;
-        const hasA = Number.isFinite(order.latitude) && Number.isFinite(order.longitude);
-        const hasB = Number.isFinite(worker.latitude) && Number.isFinite(worker.longitude);
-        const radius = Math.min(Math.max(Number(worker.serviceRadiusKm || 25), 1), 100);
-        if (hasA && hasB && distanceKm(order.latitude, order.longitude, worker.latitude, worker.longitude) > radius) continue;
+        if (!isWithinServiceArea(order, worker)) continue;
         const inboxRef = db.collection("workerInbox").doc(uid).collection("orders").doc(orderDoc.id);
         batch.set(inboxRef, { orderId: orderDoc.id, serviceId, service: order.service, area: order.area || order.address || "", description: order.description || "", createdAt: FieldValue.serverTimestamp(), searchVersion: Number(order.searchVersion || 1) });
         writes++;
@@ -283,11 +296,7 @@ exports.onNewServiceRequest = onDocumentCreated({ document: "orders/{orderId}", 
   for (const workerDoc of workers.docs) {
     const worker = workerDoc.data();
     if ((order.excludedWorkerIds || []).includes(workerDoc.id)) continue;
-    const hasCustomerLocation = Number.isFinite(order.latitude) && Number.isFinite(order.longitude);
-    const hasWorkerLocation = Number.isFinite(worker.latitude) && Number.isFinite(worker.longitude);
-    const radius = Math.min(Math.max(Number(worker.serviceRadiusKm || 25), 1), 100);
-    if (hasCustomerLocation && hasWorkerLocation &&
-        distanceKm(order.latitude, order.longitude, worker.latitude, worker.longitude) > radius) continue;
+    if (!isWithinServiceArea(order, worker)) continue;
     const inboxRef = db.collection("workerInbox").doc(workerDoc.id).collection("orders").doc(snap.id);
     batch.set(inboxRef, {
       orderId: snap.id, serviceId: order.serviceId, service: order.service,
@@ -334,10 +343,7 @@ exports.onServiceRequestReturnedToSearch = onDocumentUpdated({ document: "orders
   for (const workerDoc of workers.docs) {
     const worker = workerDoc.data();
     if ((after.excludedWorkerIds || []).includes(workerDoc.id)) continue;
-    const hasA = Number.isFinite(after.latitude) && Number.isFinite(after.longitude);
-    const hasB = Number.isFinite(worker.latitude) && Number.isFinite(worker.longitude);
-    const radius = Math.min(Math.max(Number(worker.serviceRadiusKm || 25), 1), 100);
-    if (hasA && hasB && distanceKm(after.latitude, after.longitude, worker.latitude, worker.longitude) > radius) continue;
+    if (!isWithinServiceArea(after, worker)) continue;
     const inboxRef = db.collection("workerInbox").doc(workerDoc.id).collection("orders").doc(event.params.orderId);
     batch.set(inboxRef, { orderId: event.params.orderId, serviceId: after.serviceId, service: after.service, area: after.area || after.address || "", description: after.description || "", createdAt: FieldValue.serverTimestamp(), searchVersion: Number(after.searchVersion || 1) });
     count++;
