@@ -114,10 +114,18 @@ exports.rejectServiceRequest = onCall({ region: REGION, enforceAppCheck: false }
   const workerId = requireAuth(request);
   const orderId = validId(request.data?.orderId, "order ID");
   const orderRef = db.collection("orders").doc(orderId);
+  const workerRef = db.collection("workers").doc(workerId);
   const inboxRef = db.collection("workerInbox").doc(workerId).collection("orders").doc(orderId);
   await db.runTransaction(async (tx) => {
-    const snap = await tx.get(orderRef);
-    if (snap.exists && snap.data().status === "SEARCHING" && !snap.data().workerId) {
+    const [workerSnap, orderSnap, inboxSnap] = await Promise.all([
+      tx.get(workerRef), tx.get(orderRef), tx.get(inboxRef)
+    ]);
+    if (!workerSnap.exists || workerSnap.data().status !== "APPROVED" ||
+        workerSnap.data().isActive !== true || workerSnap.data().isAvailable !== true) {
+      throw new HttpsError("permission-denied", "Only available approved professionals can reject a request.");
+    }
+    if (!inboxSnap.exists) throw new HttpsError("not-found", "This request is no longer in your inbox.");
+    if (orderSnap.exists && orderSnap.data().status === "SEARCHING" && !orderSnap.data().workerId) {
       tx.update(orderRef, { excludedWorkerIds: FieldValue.arrayUnion(workerId), updatedAt: FieldValue.serverTimestamp() });
     }
     tx.delete(inboxRef);
