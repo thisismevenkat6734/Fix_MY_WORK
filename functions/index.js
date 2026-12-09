@@ -269,6 +269,49 @@ exports.setWorkerVerification = onCall({ region: REGION, enforceAppCheck: ENFORC
   return { success: true, status };
 });
 
+exports.setDisabledServices = onCall({ region: REGION, enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
+  requireAdmin(request);
+  const disabledServiceIds = request.data?.disabledServiceIds;
+  if (!Array.isArray(disabledServiceIds) || disabledServiceIds.length > 200 ||
+      disabledServiceIds.some(id => typeof id !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id))) {
+    throw new HttpsError("invalid-argument", "A valid list of disabled service IDs is required.");
+  }
+  const disabled = [...new Set(disabledServiceIds)];
+  await db.collection("settings").doc("serviceCatalogue").set({
+    disabledServiceIds: disabled,
+    updatedAt: FieldValue.serverTimestamp()
+  }, { merge: true });
+
+  let cancelledCount = 0;
+  for (const serviceId of disabled) {
+    const pendingQuery = db.collection("orders")
+      .where("status", "==", "SEARCHING")
+      .where("serviceId", "==", serviceId);
+    let cursor = null;
+    while (true) {
+      let pageQuery = pendingQuery.limit(400);
+      if (cursor) pageQuery = pageQuery.startAfter(cursor);
+      const page = await pageQuery.get();
+      if (page.empty) break;
+      const batch = db.batch();
+      for (const orderDoc of page.docs) {
+        batch.update(orderDoc.ref, {
+          status: "CANCELLED",
+          cancellationReason: "This service is temporarily unavailable.",
+          cancelledAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp()
+        });
+      }
+      await batch.commit();
+      for (const orderDoc of page.docs) await clearWorkerInbox(orderDoc.id);
+      cancelledCount += page.size;
+      cursor = page.docs[page.docs.length - 1];
+      if (page.size < 400) break;
+    }
+  }
+  return { success: true, disabledServiceCount: disabled.length, cancelledRequestCount: cancelledCount };
+});
+
 exports.setWorkerAvailability = onCall({ region: REGION, enforceAppCheck: ENFORCE_APP_CHECK }, async (request) => {
   const uid = requireAuth(request);
   const available = request.data?.available;
