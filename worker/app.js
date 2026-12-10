@@ -5,7 +5,7 @@ import {httpsCallable} from "https://www.gstatic.com/firebasejs/10.12.2/firebase
 import {ref,uploadBytes,getDownloadURL,getBlob} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { SERVICES, serviceId as slug } from "../shared/services.js";
 const $=id=>document.getElementById(id);
-const state={user:null,profile:null,stopInbox:null,stopActive:null,stopProfile:null,lat:null,lng:null,inbox:[],active:[],history:[],historyCursor:null,historyHasMore:false,historyLoading:false,disabledServices:[],photoObjectUrls:[],photoRenderVersion:0};
+const state={user:null,profile:null,stopInbox:null,stopActive:null,stopProfile:null,lat:null,lng:null,inbox:[],active:[],history:[],historyCursor:null,historyHasMore:false,historyLoading:false,disabledServices:[],photoObjectUrls:[],photoRenderVersion:0,jobMap:null};
 function toast(m,t){const n=document.createElement("div");n.className="toast toast-"+(t||"");n.textContent=m;$("toasts").append(n);setTimeout(()=>n.remove(),5000);}
 function busy(v){$("loading").classList.toggle("hidden",!v);}
 function err(e){return e.code==="permission-denied"?"Your account does not have permission for this action.":e.code==="auth/invalid-credential"?"Email or password is incorrect.":String(e.code||"").startsWith("functions/")&&e.message?e.message:"Something went wrong. Please try again."; }
@@ -38,6 +38,7 @@ function normalizeOrderPhotoPath(value,customerId,orderId){
 async function renderActive(){
  const box=$("activeOrder");
  const renderVersion=++state.photoRenderVersion;
+ state.jobMap?.remove();state.jobMap=null;
  state.photoObjectUrls.forEach(URL.revokeObjectURL);
  state.photoObjectUrls=[];
  box.innerHTML="";
@@ -51,7 +52,7 @@ async function renderActive(){
  const phoneLink=document.createElement("a");phoneLink.href="tel:"+o.customerPhone;phoneLink.className="button ghost";phoneLink.textContent="Call customer";
  const address=document.createElement("p");address.textContent=o.address;
  const desc=document.createElement("p");desc.textContent=o.description;
- box.append(h,p,phoneLink,address,desc);\n if(Number.isFinite(o.latitude)&&Number.isFinite(o.longitude)){const mapWrap=document.createElement("div");mapWrap.className="job-map-wrap";const mapHeading=document.createElement("p");mapHeading.className="muted";mapHeading.textContent="Customer service location";const mapNode=document.createElement("div");mapNode.id="activeJobMap";mapNode.className="job-map";mapNode.setAttribute("role","application");mapNode.setAttribute("aria-label","Customer and worker locations");box.append(mapHeading,mapNode);if(window.L){const jobMap=L.map(mapNode).setView([o.latitude,o.longitude],14);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap contributors"}).addTo(jobMap);L.marker([o.latitude,o.longitude]).addTo(jobMap).bindPopup("Customer service location").openPopup();const points=[[o.latitude,o.longitude]];if(Number.isFinite(state.profile?.latitude)&&Number.isFinite(state.profile?.longitude)){L.marker([state.profile.latitude,state.profile.longitude]).addTo(jobMap).bindPopup("Your saved GPS location");points.push([state.profile.latitude,state.profile.longitude]);}if(points.length>1)jobMap.fitBounds(points,{padding:[30,30],maxZoom:15});requestAnimationFrame(()=>jobMap.invalidateSize());}}
+ box.append(h,p,phoneLink,address,desc);\n if(Number.isFinite(o.latitude)&&Number.isFinite(o.longitude)){const mapWrap=document.createElement("div");mapWrap.className="job-map-wrap";const mapHeading=document.createElement("p");mapHeading.className="muted";mapHeading.textContent="Customer service location";const mapNode=document.createElement("div");mapNode.id="activeJobMap";mapNode.className="job-map";mapNode.setAttribute("role","application");mapNode.setAttribute("aria-label","Customer and worker locations");box.append(mapHeading,mapNode);if(window.L){const jobMap=L.map(mapNode).setView([o.latitude,o.longitude],14);state.jobMap=jobMap;L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap contributors"}).addTo(jobMap);L.marker([o.latitude,o.longitude]).addTo(jobMap).bindPopup("Customer service location").openPopup();const points=[[o.latitude,o.longitude]];if(Number.isFinite(state.profile?.latitude)&&Number.isFinite(state.profile?.longitude)){L.marker([state.profile.latitude,state.profile.longitude]).addTo(jobMap).bindPopup("Your saved GPS location");points.push([state.profile.latitude,state.profile.longitude]);}if(points.length>1)jobMap.fitBounds(points,{padding:[30,30],maxZoom:15});requestAnimationFrame(()=>jobMap.invalidateSize());}}
  if(Array.isArray(o.photos)&&o.photos.length){
   const photos=document.createElement("div");photos.className="request-photos";
   for(const [index,path] of o.photos.slice(0,4).entries()){
