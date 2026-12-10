@@ -99,6 +99,19 @@ test("customer and worker service workers keep caches isolated and refresh onlin
   assert.doesNotMatch(worker, /keys\.filter\(key=>key!==CACHE\)/);
 });
 
+test("order photos use protected Storage paths and authenticated reads", () => {
+  const customer = read("customer/app.js");
+  const worker = read("worker/app.js");
+  const firestore = read("firestore.rules");
+  const storage = read("storage.rules");
+  assert.match(customer, /photoPaths\.push\(path\.fullPath\)/);
+  assert.match(customer, /getBlob\(ref\(storage,o\.completionPhotoPath\)/);
+  assert.match(worker, /getBlob\(ref\(storage,path\)/);
+  assert.match(firestore, /validOrderPhotoPath/);
+  assert.match(storage, /order\(orderId\)\.workerId == request\.auth\.uid/);
+  assert.match(storage, /IN_PROGRESS/);
+});
+
 test("admin pagination copy does not claim fixed record limits", () => {
   const html = read("admin/index.html");
   assert.doesNotMatch(html, /Showing up to (500|250) records/);
