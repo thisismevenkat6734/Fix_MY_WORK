@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
 import { doc, setDoc, addDoc, collection, getDoc, serverTimestamp } from "firebase/firestore";
-import { ref, uploadBytes } from "firebase/storage";
+import { ref, uploadBytes, getBytes } from "firebase/storage";
 
 const projectId = "demo-fix-my-work";
 let env;
@@ -178,4 +178,31 @@ test("completion photos require the assigned approved professional and an IN_PRO
   const path = "completion-photos/" + workerId + "/" + orderId + "/complete.png";
   await assertSucceeds(uploadBytes(ref(workerStorage, path), bytes, { contentType: "image/png" }));
   await assertFails(uploadBytes(ref(otherStorage, path), bytes, { contentType: "image/png" }));
+});
+
+
+test("assigned professionals lose customer photo access when the request is cancelled", async () => {
+  const customerId = "customer-a";
+  const workerId = "worker-12345678";
+  const customerDb = env.authenticatedContext(customerId, { email: customerId + "@example.test" }).firestore();
+  const customerStorage = env.authenticatedContext(customerId, { email: customerId + "@example.test" }).storage();
+  const workerStorage = env.authenticatedContext(workerId).storage();
+  const orderRef = await assertSucceeds(addDoc(collection(customerDb, "orders"), serviceOrder(customerId)));
+  const photoRef = ref(customerStorage, "order-photos/" + customerId + "/" + orderRef.id + "/private.png");
+  const bytes = new Uint8Array([137, 80, 78, 71]);
+  await assertSucceeds(uploadBytes(photoRef, bytes, { contentType: "image/png" }));
+
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc("orders/" + orderRef.id).update({
+      workerId,
+      status: "ACCEPTED"
+    });
+  });
+  await assertSucceeds(getBytes(ref(workerStorage, "order-photos/" + customerId + "/" + orderRef.id + "/private.png")));
+
+  await env.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().doc("orders/" + orderRef.id).update({ status: "CANCELLED" });
+  });
+  await assertFails(getBytes(ref(workerStorage, "order-photos/" + customerId + "/" + orderRef.id + "/private.png")));
+  await assertSucceeds(getBytes(ref(customerStorage, "order-photos/" + customerId + "/" + orderRef.id + "/private.png")));
 });
