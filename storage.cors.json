@@ -1,0 +1,14 @@
+[
+  {
+    "origin": [
+      "https://fix-my-work-alpha.vercel.app",
+      "https://fix-my-work-thisismevenkat6734.vercel.app",
+      "https://fix-my-work-git-production-hardening-thisismevenkat6734.vercel.app",
+      "http://localhost:5000",
+      "http://127.0.0.1:5000"
+    ],
+    "method": ["GET", "HEAD"],
+    "responseHeader": ["Content-Type", "x-goog-resumable"],
+    "maxAgeSeconds": 3600
+  }
+]
