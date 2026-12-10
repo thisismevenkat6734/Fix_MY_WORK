@@ -21,6 +21,20 @@ async function loadProfile(user){let s=await getDoc(doc(db,"workers",user.uid));
 function renderInbox(){const box=$("inbox");box.innerHTML="";$("requestCount").textContent=state.inbox.length;if(!state.inbox.length){box.textContent="No matching requests right now. Keep your availability on.";return;}state.inbox.forEach(o=>{const c=document.createElement("article");c.className="request";const h=document.createElement("h3"),p=document.createElement("p"),d=document.createElement("p"),a=document.createElement("div");h.textContent=o.service||"Service request";p.textContent=o.area||"Nearby service area";d.textContent=o.description||"Customer needs assistance.";a.className="request-actions";const accept=document.createElement("button");accept.className="button primary";accept.textContent="Accept request";accept.onclick=()=>acceptOrder(o.orderId);a.append(accept);const reject=document.createElement("button");reject.className="button ghost";reject.textContent="Reject";reject.onclick=()=>rejectOrder(o.orderId);a.append(reject);c.append(h,p,d,a);box.append(c);});}
 async function acceptOrder(id){busy(true);try{const r=await call("acceptServiceRequest",{orderId:id});if(r.data.accepted)toast(r.data.message,"success");else toast(r.data.message,"error");}catch(e){toast(err(e),"error");}finally{busy(false);}}
 async function rejectOrder(id){busy(true);try{await call("rejectServiceRequest",{orderId:id});toast("Request removed from your inbox.","success");}catch(e){toast(err(e),"error");}finally{busy(false);}}
+function normalizeOrderPhotoPath(value,customerId,orderId){
+ const expected="order-photos/"+customerId+"/"+orderId+"/";
+ if(typeof value!=="string")return null;
+ if(value.startsWith(expected))return value;
+ try{
+  const url=new URL(value);
+  if(url.protocol!=="https:"||url.hostname!=="firebasestorage.googleapis.com")return null;
+  const marker="/o/";
+  const index=url.pathname.indexOf(marker);
+  if(index<0)return null;
+  const path=decodeURIComponent(url.pathname.slice(index+marker.length));
+  return path.startsWith(expected)?path:null;
+ }catch{return null;}
+}
 async function renderActive(){
  const box=$("activeOrder");
  const renderVersion=++state.photoRenderVersion;
@@ -41,9 +55,10 @@ async function renderActive(){
  if(Array.isArray(o.photos)&&o.photos.length){
   const photos=document.createElement("div");photos.className="request-photos";
   for(const [index,path] of o.photos.slice(0,4).entries()){
-   if(typeof path!=="string"||!path.startsWith("order-photos/"+o.customerId+"/"+o.id+"/"))continue;
+   const photoPath=normalizeOrderPhotoPath(path,o.customerId,o.id);
+   if(!photoPath)continue;
    try{
-    const blob=await getBlob(ref(storage,path),8*1024*1024);
+    const blob=await getBlob(ref(storage,photoPath),8*1024*1024);
     if(renderVersion!==state.photoRenderVersion)return;
     const url=URL.createObjectURL(blob);state.photoObjectUrls.push(url);
     const link=document.createElement("a");link.href=url;link.target="_blank";link.rel="noopener noreferrer";
