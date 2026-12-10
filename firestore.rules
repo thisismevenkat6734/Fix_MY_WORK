@@ -2,7 +2,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function isAdmin() { return signedIn() && request.auth.token.admin == true; }
+    function isAdmin() { return signedIn() && request.auth.token.get("admin", false) == true; }
     function self(uid) { return signedIn() && request.auth.uid == uid; }
     function validPhone(value) {
       return value is string && (value == "" || value.matches('^[+]?[0-9]{10,15}$'));
@@ -158,6 +158,10 @@ service cloud.firestore {
         && request.resource.data.workerId == resource.data.workerId
         && request.resource.data.photos is list
         && request.resource.data.photos.size() <= 4
+        && (request.resource.data.photos.size() < 1 || validOrderPhotoPath(request.resource.data.photos[0], request.auth.uid, orderId))
+        && (request.resource.data.photos.size() < 2 || validOrderPhotoPath(request.resource.data.photos[1], request.auth.uid, orderId))
+        && (request.resource.data.photos.size() < 3 || validOrderPhotoPath(request.resource.data.photos[2], request.auth.uid, orderId))
+        && (request.resource.data.photos.size() < 4 || validOrderPhotoPath(request.resource.data.photos[3], request.auth.uid, orderId))
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;
     }
