@@ -106,7 +106,7 @@ test("order photos use protected Storage paths and authenticated reads", () => {
   const storage = read("storage.rules");
   assert.match(customer, /photoPaths\.push\(path\.fullPath\)/);
   assert.match(customer, /getBlob\(ref\(storage,o\.completionPhotoPath\)/);
-  assert.match(worker, /getBlob\(ref\(storage,path\)/);
+  assert.match(worker, /getBlob\(ref\(storage,photoPath\)/);
   assert.match(firestore, /validOrderPhotoPath/);
   assert.match(storage, /order\(orderId\)\.workerId == request\.auth\.uid/);
   assert.match(storage, /IN_PROGRESS/);
