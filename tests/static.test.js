@@ -119,3 +119,6 @@ test("admin pagination copy does not claim fixed record limits", () => {
     assert.match(html, new RegExp('id="' + id + '"'));
   }
 });
+
+
+test("customer and worker portals load Leaflet and expose working map containers", () => {\n  const customerHtml = read("customer/index.html");\n  const customer = read("customer/app.js");\n  const workerHtml = read("worker/index.html");\n  const worker = read("worker/app.js");\n  assert.match(customerHtml, /leaflet@1\\.9\\.4\\/dist\\/leaflet\\.css/);\n  assert.match(customerHtml, /id="serviceLocationMap"/);\n  assert.match(customer, /initServiceMap\\(\\)/);\n  assert.match(customer, /setServicePoint\\(e\\.latlng\\.lat,e\\.latlng\\.lng/);\n  assert.match(customer, /latitude:state\\.lat,longitude:state\\.lng/);\n  assert.match(workerHtml, /leaflet@1\\.9\\.4\\/dist\\/leaflet\\.css/);\n  assert.match(worker, /id="activeJobMap"/);\n  assert.match(worker, /https:\\/\\/www\\.google\\.com\\/maps\\/dir\\//);\n});\n
