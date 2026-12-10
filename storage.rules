@@ -7,7 +7,7 @@ service firebase.storage {
         && request.resource.size <= 8 * 1024 * 1024
         && request.resource.contentType.matches('image/(jpeg|png|webp)');
     }
-    function admin() { return signedIn() && request.auth.token.admin == true; }
+    function admin() { return signedIn() && request.auth.token.get("admin", false) == true; }
     function orderExists(orderId) {
       return firestore.exists(/databases/(default)/documents/orders/$(orderId));
     }
