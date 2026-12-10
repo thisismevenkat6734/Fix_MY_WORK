@@ -51,7 +51,7 @@ async function renderActive(){
  const phoneLink=document.createElement("a");phoneLink.href="tel:"+o.customerPhone;phoneLink.className="button ghost";phoneLink.textContent="Call customer";
  const address=document.createElement("p");address.textContent=o.address;
  const desc=document.createElement("p");desc.textContent=o.description;
- box.append(h,p,phoneLink,address,desc);
+ box.append(h,p,phoneLink,address,desc);\n if(Number.isFinite(o.latitude)&&Number.isFinite(o.longitude)){const mapWrap=document.createElement("div");mapWrap.className="job-map-wrap";const mapHeading=document.createElement("p");mapHeading.className="muted";mapHeading.textContent="Customer service location";const mapNode=document.createElement("div");mapNode.id="activeJobMap";mapNode.className="job-map";mapNode.setAttribute("role","application");mapNode.setAttribute("aria-label","Customer and worker locations");box.append(mapHeading,mapNode);if(window.L){const jobMap=L.map(mapNode).setView([o.latitude,o.longitude],14);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap contributors"}).addTo(jobMap);L.marker([o.latitude,o.longitude]).addTo(jobMap).bindPopup("Customer service location").openPopup();const points=[[o.latitude,o.longitude]];if(Number.isFinite(state.profile?.latitude)&&Number.isFinite(state.profile?.longitude)){L.marker([state.profile.latitude,state.profile.longitude]).addTo(jobMap).bindPopup("Your saved GPS location");points.push([state.profile.latitude,state.profile.longitude]);}if(points.length>1)jobMap.fitBounds(points,{padding:[30,30],maxZoom:15});requestAnimationFrame(()=>jobMap.invalidateSize());}}
  if(Array.isArray(o.photos)&&o.photos.length){
   const photos=document.createElement("div");photos.className="request-photos";
   for(const [index,path] of o.photos.slice(0,4).entries()){
@@ -73,7 +73,7 @@ async function renderActive(){
  const stages=nextStage?[nextStage]:[];
  stages.forEach(([status,label])=>{const b=document.createElement("button");b.className="button primary";b.textContent=label;b.onclick=()=>updateStatus(o.id,status);actions.append(b);});
  if(["ACCEPTED","WORKER_ON_THE_WAY"].includes(o.status)){const b=document.createElement("button");b.className="button ghost";b.textContent="Release assignment";b.onclick=()=>release(o.id);actions.append(b);}
- if(Number.isFinite(o.latitude)&&Number.isFinite(o.longitude)){const a=document.createElement("a");a.className="button ghost";a.target="_blank";a.rel="noopener";a.href="https://www.google.com/maps?q="+o.latitude+","+o.longitude;a.textContent="Navigate";actions.append(a);}
+ if(Number.isFinite(o.latitude)&&Number.isFinite(o.longitude)){const a=document.createElement("a");a.className="button ghost";a.target="_blank";a.rel="noopener";a.href="https://www.google.com/maps/dir/?api=1&destination="+encodeURIComponent(o.latitude+","+o.longitude)+(Number.isFinite(state.profile?.latitude)&&Number.isFinite(state.profile?.longitude)?"&origin="+encodeURIComponent(state.profile.latitude+","+state.profile.longitude):"");a.textContent="Navigate";actions.append(a);}
  if(o.status==="IN_PROGRESS"){const label=document.createElement("label");label.textContent="Completion photo (optional)";const input=document.createElement("input");input.type="file";input.id="completionPhoto";input.accept="image/jpeg,image/png,image/webp";label.append(input);box.append(label);}
  box.append(actions);
 }
