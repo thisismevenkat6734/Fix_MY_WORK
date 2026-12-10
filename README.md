@@ -82,7 +82,7 @@ Before deployment:
 3. Create/enable the Cloud Firestore database.
 4. Enable Firebase Storage and confirm the configured bucket is active.
 5. Confirm the project is on the **Blaze plan**. Cloud Functions v2 and scheduled functions require billing-enabled configuration; usage may incur charges.
-5. Confirm Node.js 22 is available for Functions and deployment to \`asia-south1\` is permitted.
+6. Confirm Node.js 22 is available for Functions and deployment to \`asia-south1\` is permitted.
 7. Review the legal wording and support operations before accepting public users.
 
 ## Deploy
