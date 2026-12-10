@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, setDoc, addDoc, collection, getDoc, serverTimestamp } from "firebase/firestore";
+import { doc, setDoc, addDoc, collection, getDoc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { ref, uploadBytes, getBytes } from "firebase/storage";
 
 const projectId = "demo-fix-my-work";
@@ -135,6 +135,14 @@ test("customer can upload an image only under their own existing order", async (
   await assertSucceeds(uploadBytes(ref(customerStorage, ownPath), bytes, { contentType: "image/png" }));
   await assertFails(uploadBytes(ref(otherStorage, ownPath), bytes, { contentType: "image/png" }));
   await assertFails(uploadBytes(ref(customerStorage, "order-photos/customer-a/missing-order/photo.png"), bytes, { contentType: "image/png" }));
+  await assertSucceeds(updateDoc(orderRef, {
+    photos: ["order-photos/customer-a/" + orderRef.id + "/photo.png"],
+    updatedAt: serverTimestamp()
+  }));
+  await assertFails(updateDoc(orderRef, {
+    photos: ["https://firebasestorage.googleapis.com/v0/b/example/o/private.png?alt=media&token=secret"],
+    updatedAt: serverTimestamp()
+  }));
 
   await env.withSecurityRulesDisabled(async (context) => {
     await context.firestore().doc("orders/" + orderRef.id).update({ status: "ACCEPTED" });
