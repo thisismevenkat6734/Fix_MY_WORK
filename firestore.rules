@@ -95,6 +95,120 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function validOrderPhotoPath(value, uid, orderId) {
+      return value is string
+        && value.size() <= 300
+        && value.matches('^order-photos/' + uid + '/' + orderId + '/[A-Za-z0-9._-]+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          "customerId","customerName","customerPhone","serviceId","service",
+          "description","address","area","latitude","longitude","photos","status",
+          "workerId","workerName","workerPhone","workerPhoto","workerRating",
+          "createdAt","updatedAt","acceptedAt","startedAt","completedAt",
+          "cancelledAt","cancellationReason","searchVersion"
+        ])
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.customerName is string
+        && request.resource.data.customerName.size() >= 2
+        && request.resource.data.customerName.size() <= 100
+        && request.resource.data.customerPhone is string
+        && request.resource.data.customerPhone.matches('^[+]?[0-9]{10,15}$')
+        && request.resource.data.serviceId is string
+        && request.resource.data.serviceId.size() >= 2
+        && request.resource.data.serviceId.size() <= 100
+        && serviceEnabled(request.resource.data.serviceId)
+        && request.resource.data["service"] is string
+        && request.resource.data.area is string
+        && request.resource.data.area.size() >= 2
+        && request.resource.data.area.size() <= 100
+        && request.resource.data.address is string
+        && request.resource.data.address.size() >= 8
+        && request.resource.data.address.size() <= 500
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 10
+        && request.resource.data.description.size() <= 1500
+        && request.resource.data.photos is list
+        && request.resource.data.photos.size() == 0
+        && request.resource.data.workerName == null
+        && request.resource.data.workerPhone == null
+        && request.resource.data.workerPhoto == null
+        && request.resource.data.workerRating == null
+        && request.resource.data.acceptedAt == null
+        && request.resource.data.startedAt == null
+        && request.resource.data.completedAt == null
+        && request.resource.data.cancelledAt == null
+        && request.resource.data.cancellationReason == null
+        && (request.resource.data.latitude == null || (request.resource.data.latitude is number && request.resource.data.latitude >= -90 && request.resource.data.latitude <= 90))
+        && (request.resource.data.longitude == null || (request.resource.data.longitude is number && request.resource.data.longitude >= -180 && request.resource.data.longitude <= 180))
+        && request.resource.data.status == "SEARCHING"
+        && request.resource.data.workerId == null
+        && request.resource.data.createdAt == request.time;
+      allow get: if isAdmin()
+        || (signedIn() && resource.data.customerId == request.auth.uid)
+        || (signedIn() && resource.data.workerId == request.auth.uid);
+      allow list: if isAdmin()
+        || (signedIn() && resource.data.customerId == request.auth.uid)
+        || (signedIn() && resource.data.workerId == request.auth.uid);
+      allow update: if signedIn()
+        && resource.data.customerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["photos","updatedAt"])
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.workerId == resource.data.workerId
+        && request.resource.data.photos is list
+        && request.resource.data.photos.size() <= 4
+        && (request.resource.data.photos.size() < 1 || validOrderPhotoPath(request.resource.data.photos[0], request.auth.uid, orderId))
+        && (request.resource.data.photos.size() < 2 || validOrderPhotoPath(request.resource.data.photos[1], request.auth.uid, orderId))
+        && (request.resource.data.photos.size() < 3 || validOrderPhotoPath(request.resource.data.photos[2], request.auth.uid, orderId))
+        && (request.resource.data.photos.size() < 4 || validOrderPhotoPath(request.resource.data.photos[3], request.auth.uid, orderId))
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /workerInbox/{uid}/orders/{orderId} {
+      allow read: if self(uid) || isAdmin();
+      allow write: if false;
+    }
+
+    match /reviews/{id} {
+      allow create, update, delete: if false;
+      allow read: if isAdmin()
+        || (signedIn() && (resource.data.customerId == request.auth.uid || resource.data.workerId == request.auth.uid));
+    }
+
+    match /supportTickets/{id} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(["userId","userEmail","subject","message","status","createdAt"])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.userEmail == request.auth.token.email
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() >= 1
+        && request.resource.data.subject.size() <= 100
+        && request.resource.data.message is string
+        && request.resource.data.message.size() >= 10
+        && request.resource.data.message.size() <= 1500
+        && request.resource.data.status == "OPEN"
+        && request.resource.data.createdAt == request.time;
+      allow read: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
+    match /notifications/{id} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /settings/{path=**} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+});
+    }
+
     match /orders/{orderId} {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
