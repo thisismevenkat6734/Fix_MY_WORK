@@ -2,10 +2,10 @@ import {auth,db,functions,storage} from "../shared/firebase.js";
 import {onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,updateProfile,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {doc,getDoc,setDoc,updateDoc,collection,onSnapshot,query,where,serverTimestamp,getDocs,orderBy,limit,startAfter} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {httpsCallable} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
-import {ref,uploadBytes,getDownloadURL} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+import {ref,uploadBytes,getDownloadURL,getBlob} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import { SERVICES, serviceId as slug } from "../shared/services.js";
 const $=id=>document.getElementById(id);
-const state={user:null,profile:null,stopInbox:null,stopActive:null,stopProfile:null,lat:null,lng:null,inbox:[],active:[],history:[],historyCursor:null,historyHasMore:false,historyLoading:false,disabledServices:[]};
+const state={user:null,profile:null,stopInbox:null,stopActive:null,stopProfile:null,lat:null,lng:null,inbox:[],active:[],history:[],historyCursor:null,historyHasMore:false,historyLoading:false,disabledServices:[],photoObjectUrls:[],photoRenderVersion:0};
 function toast(m,t){const n=document.createElement("div");n.className="toast toast-"+(t||"");n.textContent=m;$("toasts").append(n);setTimeout(()=>n.remove(),5000);}
 function busy(v){$("loading").classList.toggle("hidden",!v);}
 function err(e){return e.code==="permission-denied"?"Your account does not have permission for this action.":e.code==="auth/invalid-credential"?"Email or password is incorrect.":String(e.code||"").startsWith("functions/")&&e.message?e.message:"Something went wrong. Please try again."; }
@@ -21,7 +21,47 @@ async function loadProfile(user){let s=await getDoc(doc(db,"workers",user.uid));
 function renderInbox(){const box=$("inbox");box.innerHTML="";$("requestCount").textContent=state.inbox.length;if(!state.inbox.length){box.textContent="No matching requests right now. Keep your availability on.";return;}state.inbox.forEach(o=>{const c=document.createElement("article");c.className="request";const h=document.createElement("h3"),p=document.createElement("p"),d=document.createElement("p"),a=document.createElement("div");h.textContent=o.service||"Service request";p.textContent=o.area||"Nearby service area";d.textContent=o.description||"Customer needs assistance.";a.className="request-actions";const accept=document.createElement("button");accept.className="button primary";accept.textContent="Accept request";accept.onclick=()=>acceptOrder(o.orderId);a.append(accept);const reject=document.createElement("button");reject.className="button ghost";reject.textContent="Reject";reject.onclick=()=>rejectOrder(o.orderId);a.append(reject);c.append(h,p,d,a);box.append(c);});}
 async function acceptOrder(id){busy(true);try{const r=await call("acceptServiceRequest",{orderId:id});if(r.data.accepted)toast(r.data.message,"success");else toast(r.data.message,"error");}catch(e){toast(err(e),"error");}finally{busy(false);}}
 async function rejectOrder(id){busy(true);try{await call("rejectServiceRequest",{orderId:id});toast("Request removed from your inbox.","success");}catch(e){toast(err(e),"error");}finally{busy(false);}}
-function renderActive(){const box=$("activeOrder");box.innerHTML="";const o=state.active.find(x=>!["COMPLETED","CANCELLED","EXPIRED"].includes(x.status));if(!o){box.textContent="No active request.";return;}state.profile.isAvailable=false;$("availabilityBadge").textContent="Offline";$("toggleAvailability").textContent="Go online";const h=document.createElement("h3");h.textContent=o.service;const p=document.createElement("p");p.textContent=o.customerName+" · "+o.customerPhone;const phoneLink=document.createElement("a");phoneLink.href="tel:"+o.customerPhone;phoneLink.className="button ghost";phoneLink.textContent="Call customer";const address=document.createElement("p");address.textContent=o.address;const desc=document.createElement("p");desc.textContent=o.description;box.append(h,p,phoneLink,address,desc);if(Array.isArray(o.photos)&&o.photos.length){const photos=document.createElement("div");photos.className="request-photos";o.photos.slice(0,4).forEach((url,index)=>{if(typeof url!=="string")return;let parsed;try{parsed=new URL(url);}catch{return;}if(parsed.protocol!=="https:"||parsed.hostname!=="firebasestorage.googleapis.com"||!parsed.pathname.includes("/o/order-photos%2F"))return;const link=document.createElement("a");link.href=url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="View customer photo "+(index+1);link.className="button ghost";photos.append(link);});if(photos.childElementCount)box.append(photos);}const actions=document.createElement("div");actions.className="request-actions";const nextStage={ACCEPTED:["WORKER_ON_THE_WAY","On the way"],WORKER_ON_THE_WAY:["ARRIVED","Arrived"],ARRIVED:["IN_PROGRESS","Start work"],IN_PROGRESS:["COMPLETED","Complete work"]}[o.status];const stages=nextStage?[nextStage]:[];stages.forEach(([status,label])=>{const b=document.createElement("button");b.className="button primary";b.textContent=label;b.onclick=()=>updateStatus(o.id,status);actions.append(b);});if(["ACCEPTED","WORKER_ON_THE_WAY"].includes(o.status)){const b=document.createElement("button");b.className="button ghost";b.textContent="Release assignment";b.onclick=()=>release(o.id);actions.append(b);}if(Number.isFinite(o.latitude)&&Number.isFinite(o.longitude)){const a=document.createElement("a");a.className="button ghost";a.target="_blank";a.rel="noopener";a.href="https://www.google.com/maps?q="+o.latitude+","+o.longitude;a.textContent="Navigate";actions.append(a);}if(o.status==="IN_PROGRESS"){const label=document.createElement("label");label.textContent="Completion photo (optional)";const input=document.createElement("input");input.type="file";input.id="completionPhoto";input.accept="image/jpeg,image/png,image/webp";label.append(input);box.append(label);}box.append(actions);}
+async function renderActive(){
+ const box=$("activeOrder");
+ const renderVersion=++state.photoRenderVersion;
+ state.photoObjectUrls.forEach(URL.revokeObjectURL);
+ state.photoObjectUrls=[];
+ box.innerHTML="";
+ const o=state.active.find(x=>!["COMPLETED","CANCELLED","EXPIRED"].includes(x.status));
+ if(!o){box.textContent="No active request.";return;}
+ state.profile.isAvailable=false;
+ $("availabilityBadge").textContent="Offline";
+ $("toggleAvailability").textContent="Go online";
+ const h=document.createElement("h3");h.textContent=o.service;
+ const p=document.createElement("p");p.textContent=o.customerName+" · "+o.customerPhone;
+ const phoneLink=document.createElement("a");phoneLink.href="tel:"+o.customerPhone;phoneLink.className="button ghost";phoneLink.textContent="Call customer";
+ const address=document.createElement("p");address.textContent=o.address;
+ const desc=document.createElement("p");desc.textContent=o.description;
+ box.append(h,p,phoneLink,address,desc);
+ if(Array.isArray(o.photos)&&o.photos.length){
+  const photos=document.createElement("div");photos.className="request-photos";
+  for(const [index,path] of o.photos.slice(0,4).entries()){
+   if(typeof path!=="string"||!path.startsWith("order-photos/"+o.customerId+"/"+o.id+"/"))continue;
+   try{
+    const blob=await getBlob(ref(storage,path),8*1024*1024);
+    if(renderVersion!==state.photoRenderVersion)return;
+    const url=URL.createObjectURL(blob);state.photoObjectUrls.push(url);
+    const link=document.createElement("a");link.href=url;link.target="_blank";link.rel="noopener noreferrer";
+    link.textContent="View customer photo "+(index+1);link.className="button ghost";photos.append(link);
+   }catch(error){console.warn("Customer photo is unavailable or access has expired",error);}
+  }
+  if(renderVersion!==state.photoRenderVersion)return;
+  if(photos.childElementCount)box.append(photos);
+ }
+ const actions=document.createElement("div");actions.className="request-actions";
+ const nextStage={ACCEPTED:["WORKER_ON_THE_WAY","On the way"],WORKER_ON_THE_WAY:["ARRIVED","Arrived"],ARRIVED:["IN_PROGRESS","Start work"],IN_PROGRESS:["COMPLETED","Complete work"]}[o.status];
+ const stages=nextStage?[nextStage]:[];
+ stages.forEach(([status,label])=>{const b=document.createElement("button");b.className="button primary";b.textContent=label;b.onclick=()=>updateStatus(o.id,status);actions.append(b);});
+ if(["ACCEPTED","WORKER_ON_THE_WAY"].includes(o.status)){const b=document.createElement("button");b.className="button ghost";b.textContent="Release assignment";b.onclick=()=>release(o.id);actions.append(b);}
+ if(Number.isFinite(o.latitude)&&Number.isFinite(o.longitude)){const a=document.createElement("a");a.className="button ghost";a.target="_blank";a.rel="noopener";a.href="https://www.google.com/maps?q="+o.latitude+","+o.longitude;a.textContent="Navigate";actions.append(a);}
+ if(o.status==="IN_PROGRESS"){const label=document.createElement("label");label.textContent="Completion photo (optional)";const input=document.createElement("input");input.type="file";input.id="completionPhoto";input.accept="image/jpeg,image/png,image/webp";label.append(input);box.append(label);}
+ box.append(actions);
+}
 async function updateStatus(id,status){busy(true);try{let completionPhotoPath=null;const file=$("completionPhoto")?.files?.[0];if(status==="COMPLETED"&&file){if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>8*1024*1024)throw new Error("Completion photo must be JPG, PNG or WebP and smaller than 8 MB.");completionPhotoPath="completion-photos/"+state.user.uid+"/"+id+"/"+Date.now()+"-"+file.name.replace(/[^a-zA-Z0-9._-]/g,"_");await uploadBytes(ref(storage,completionPhotoPath),file,{contentType:file.type});}await call("updateServiceStatus",{orderId:id,status,completionPhotoPath});if(status==="COMPLETED"){state.profile.isAvailable=false;$("availabilityBadge").textContent="Offline";$("toggleAvailability").textContent="Go online";await loadHistory();}toast("Request status updated.","success");}catch(e){toast(err(e),"error");}finally{busy(false);}}
 async function release(id){busy(true);try{await call("cancelWorkerAssignment",{orderId:id,reason:"Professional released assignment"});state.profile.isAvailable=true;$("availabilityBadge").textContent="Online";$("toggleAvailability").textContent="Go offline";toast("Assignment released. You are available for other requests.","success");}catch(e){toast(err(e),"error");}finally{busy(false);}}
 function renderHistory(){const box=$("history");box.innerHTML="";if(!state.history.length){box.textContent="No completed jobs yet.";}state.history.forEach(o=>{const d=document.createElement("div");d.className="job";d.textContent=o.service+" · "+o.customerName+" · "+(o.createdAt?.toDate?.().toLocaleDateString("en-IN")||"");box.append(d);});if(state.historyHasMore){const button=document.createElement("button");button.type="button";button.className="button ghost";button.textContent=state.historyLoading?"Loading…":"Load older jobs";button.disabled=state.historyLoading;button.onclick=loadOlderHistory;box.append(button);}}
