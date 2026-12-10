@@ -83,13 +83,14 @@ Before deployment:
 4. Enable Firebase Storage and confirm the configured bucket is active.
 5. Confirm the project is on the **Blaze plan**. Cloud Functions v2 and scheduled functions require billing-enabled configuration; usage may incur charges.
 5. Confirm Node.js 22 is available for Functions and deployment to \`asia-south1\` is permitted.
-6. Review the legal wording and support operations before accepting public users.
+7. Review the legal wording and support operations before accepting public users.
 
 ## Deploy
 
 Install Firebase CLI and authenticate with an account that has deployment permissions. Authenticated photo previews use Storage SDK blob reads, so configure the bucket CORS policy once from an authenticated Google Cloud SDK environment:
 
 \`\`\`bash
+gsutil cors set storage.cors.json gs://fixmywork-d83ba.firebasestorage.app
 firebase login
 firebase use fixmywork-d83ba
 cd functions
