@@ -66,6 +66,7 @@ functions/set-admin.js Trusted first-admin custom-claim bootstrap
 firestore.rules        Firestore authorization rules
 firestore.indexes.json Composite query indexes
 storage.rules          File upload/read authorization rules
+storage.cors.json      Browser CORS policy for authenticated photo previews
 firebase.json          Hosting, Functions, Firestore and Storage config
 .firebaserc            Firebase project selection
 \`\`\`
@@ -85,7 +86,7 @@ Before deployment:
 
 ## Deploy
 
-Install Firebase CLI and authenticate with an account that has deployment permissions.
+Install Firebase CLI and authenticate with an account that has deployment permissions. Authenticated photo previews use Storage SDK blob reads, so configure the bucket CORS policy once from an authenticated Google Cloud SDK environment:
 
 \`\`\`bash
 firebase login
