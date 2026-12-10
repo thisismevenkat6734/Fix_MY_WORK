@@ -1,0 +1,40 @@
+name: Deploy Firebase backend
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/production-hardening'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out production-hardening
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_FIXMYWORK_D83BA }}
+
+      - name: Set up Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools
+
+      - name: Install Cloud Functions dependencies
+        run: npm --prefix functions install --no-audit --no-fund
+
+      - name: Configure Firebase Storage CORS
+        run: gsutil cors set storage.cors.json gs://fixmywork-d83ba.firebasestorage.app
+
+      - name: Deploy Firebase rules, indexes, Storage and Functions
+        run: firebase deploy --project fixmywork-d83ba --only firestore:rules,firestore:indexes,storage,functions --non-interactive
